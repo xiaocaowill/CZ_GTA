@@ -33,7 +33,7 @@ function createInterfaceManager(callbacks) {
         <div style="margin-top:12px;font-size:12px;color:#64748b;line-height:1.6;">
           操作：<kbd>WASD</kbd> 移动/驾驶 · <kbd>Shift</kbd> 冲刺/氮气 · <kbd>Space</kbd> 跳/开伞/直升机上升 ·
           <kbd>左键</kbd> 挥刀/开火/机炮 · <kbd>Q</kbd> 太刀居合突进斩 · <kbd>右键</kbd> 瞄准/8x狙击/导弹 ·
-          <kbd>1-7</kbd> 切武器 · <kbd>F</kbd> 上下车/开飞机 · <kbd>E</kbd> 进屋/买房/导览 · <kbd>J</kbd> 剧情任务 · <kbd>B</kbd> 桥梁导览 · <kbd>M</kbd> 全图传送 · <kbd>K</kbd> 存档管理 · <kbd>R</kbd> 自杀 · <kbd>O</kbd> 自动画质开关
+          <kbd>1-7</kbd> 切武器 · <kbd>F</kbd> 上下车/开飞机 · <kbd>E</kbd> 进屋/买房/导览 · <kbd>J</kbd> 剧情任务 · <kbd>B</kbd> 桥梁导览 · <kbd>M</kbd> 全图传送 · <kbd>K</kbd> 存档管理 · <kbd>T</kbd> 设置 · <kbd>R</kbd> 自杀
         </div>
       </div>
     </div>
@@ -50,12 +50,7 @@ function createInterfaceManager(callbacks) {
           </div>
           <div id="hud-loc-sub" class="loc-sub">前方玻璃博物馆，左侧停机坪武装直升机，右侧法拉利与枪店</div>
           <div class="hud-chip-row">
-            <button id="btn-quality" class="chip-btn">画质: 高清平衡</button>
-            <button id="btn-auto-quality" class="chip-btn">自动画质: 开 [O]</button>
-            <button id="btn-stress" class="chip-btn">应力透视 [X]</button>
-            <button id="btn-time" class="chip-btn">昼夜: 白昼 [N]</button>
             <button id="btn-clear-stars" class="chip-btn">消星 [P]</button>
-            <button id="btn-mute" class="chip-btn">音效 [U]</button>
           </div>
         </div>
 
@@ -93,7 +88,7 @@ function createInterfaceManager(callbacks) {
           <button id="btn-open-map" class="btn btn-primary btn-sm interactive">全图传送 [M]</button>
           <button id="btn-open-codex" class="btn btn-amber btn-sm interactive">桥梁导览 [B]</button>
           <button id="btn-open-save" class="btn btn-amber btn-sm interactive">存档 [K]</button>
-          <button id="btn-cam-cycle" class="btn btn-sm interactive">视角: 3P [V]</button>
+          <button id="btn-open-settings" class="btn btn-sm interactive">设置 [T]</button>
         </div>
       </div>
 
@@ -223,22 +218,87 @@ function createInterfaceManager(callbacks) {
         </p>
       </div>
     </div>
+
+    <div id="modal-settings" class="modal-backdrop hidden">
+      <div class="modal-box" style="width:min(700px,95vw);max-height:88vh;overflow-y:auto;">
+        <div class="modal-header">
+          <div class="modal-title">游戏设置 [T]</div>
+          <button id="btn-close-settings" class="btn btn-sm">关闭 [ESC]</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div style="font-weight:800;color:#38bdf8;font-size:13px;margin-top:2px;">画面设置</div>
+          <div class="bridge-row" style="align-items:center;">
+            <div>
+              <div style="font-weight:700;font-size:13.5px;">画面品质</div>
+              <div style="font-size:11.5px;color:#94a3b8;">教室极速降低分辨率与阴影贴图；旗舰画质提升分辨率与阴影清晰度</div>
+            </div>
+            <div id="settings-quality-group" style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-sm" data-quality="0">教室极速</button>
+              <button class="btn btn-sm" data-quality="1">高清平衡</button>
+              <button class="btn btn-sm" data-quality="2">旗舰画质</button>
+            </div>
+          </div>
+          <div class="bridge-row" style="align-items:center;">
+            <div>
+              <div style="font-weight:700;font-size:13.5px;">自动画质调节</div>
+              <div style="font-size:11.5px;color:#94a3b8;">帧率偏低时自动切换到“教室极速”；关闭后保持手动画质</div>
+            </div>
+            <button id="btn-settings-auto-quality" class="btn btn-sm">自动画质: 开</button>
+          </div>
+          <div class="bridge-row" style="align-items:center;">
+            <div>
+              <div style="font-weight:700;font-size:13.5px;">视角</div>
+              <div style="font-size:11.5px;color:#94a3b8;">切换第一人称 / 第三人称</div>
+            </div>
+            <button id="btn-settings-camera" class="btn btn-sm">视角: 3P</button>
+          </div>
+          <div style="font-weight:800;color:#38bdf8;font-size:13px;margin-top:4px;">游戏与声音</div>
+          <div class="bridge-row" style="align-items:center;">
+            <div>
+              <div style="font-weight:700;font-size:13.5px;">音效</div>
+              <div style="font-size:11.5px;color:#94a3b8;">开启或静音所有游戏音效与语音</div>
+            </div>
+            <button id="btn-settings-mute" class="btn btn-sm">音效: 开</button>
+          </div>
+          <div class="bridge-row" style="align-items:center;">
+            <div>
+              <div style="font-weight:700;font-size:13.5px;">应力透视</div>
+              <div style="font-size:11.5px;color:#94a3b8;">显示桥梁受力应力颜色</div>
+            </div>
+            <button id="btn-settings-stress" class="btn btn-sm">应力透视: 关</button>
+          </div>
+          <div class="bridge-row" style="align-items:center;">
+            <div>
+              <div style="font-weight:700;font-size:13.5px;">昼夜模式</div>
+              <div style="font-size:11.5px;color:#94a3b8;">切换白昼 / 黄昏 / 夜景</div>
+            </div>
+            <button id="btn-settings-time" class="btn btn-sm">昼夜: 白昼</button>
+          </div>
+        </div>
+        <p style="margin:12px 0 0;font-size:12px;color:#94a3b8;line-height:1.6;">
+          设置会随游戏进度自动保存到当前存档位；切换画质后画面会立即生效，关闭自动画质后低帧率不会再自动降低画质。
+        </p>
+      </div>
+    </div>
   `;
 
   el('btn-start-free').onclick = () => callbacks.onStart();
   el('btn-reset-save').onclick = () => callbacks.onResetSave();
-  el('btn-quality').onclick = () => callbacks.onCycleQuality();
-  el('btn-auto-quality').onclick = () => callbacks.onToggleAutoQuality();
-  el('btn-stress').onclick = () => callbacks.onToggleStress();
-  el('btn-time').onclick = () => callbacks.onCycleTime();
   el('btn-clear-stars').onclick = () => callbacks.onClearWanted();
-  el('btn-mute').onclick = () => callbacks.onToggleMute();
   el('btn-open-missions').onclick = () => openMissionsModal();
   el('btn-open-modes').onclick = () => openModesModal();
   el('btn-open-map').onclick = () => openMapModal();
   el('btn-open-codex').onclick = () => openCodexModal();
   el('btn-open-save').onclick = () => openSaveModal();
-  el('btn-cam-cycle').onclick = () => callbacks.onCycleCamera();
+  el('btn-open-settings').onclick = () => openSettingsModal();
+  el('settings-quality-group').querySelectorAll('[data-quality]').forEach((btn) => {
+    btn.onclick = () => callbacks.onSetQuality(Number(btn.getAttribute('data-quality')));
+  });
+  el('btn-settings-auto-quality').onclick = () => callbacks.onToggleAutoQuality();
+  el('btn-settings-camera').onclick = () => callbacks.onCycleCamera();
+  el('btn-settings-mute').onclick = () => callbacks.onToggleMute();
+  el('btn-settings-stress').onclick = () => callbacks.onToggleStress();
+  el('btn-settings-time').onclick = () => callbacks.onCycleTime();
   el('btn-mis-abort').onclick = () => callbacks.onAbortMission();
   el('btn-summon-car').onclick = () => { callbacks.onSummonVehicle('gt_supercar'); closeAllModals(); };
   el('btn-summon-heli').onclick = () => { callbacks.onSummonVehicle('helicopter'); closeAllModals(); };
@@ -248,6 +308,7 @@ function createInterfaceManager(callbacks) {
   el('btn-close-modes').onclick = () => closeAllModals();
   el('btn-close-shop').onclick = () => closeAllModals();
   el('btn-close-save').onclick = () => closeAllModals();
+  el('btn-close-settings').onclick = () => closeAllModals();
   el('btn-save-now').onclick = () => { if (callbacks.onSaveGame()) renderSaveModal(); };
   el('btn-new-save').onclick = () => {
     const input = el('new-save-name');
@@ -311,7 +372,7 @@ function createInterfaceManager(callbacks) {
   };
 
   const closeAllModals = () => {
-    ['modal-missions', 'modal-map', 'modal-codex', 'modal-modes', 'modal-shop', 'modal-save'].forEach((id) => el(id).classList.add('hidden'));
+    ['modal-missions', 'modal-map', 'modal-codex', 'modal-modes', 'modal-shop', 'modal-save', 'modal-settings'].forEach((id) => el(id).classList.add('hidden'));
     activeModal = null;
     if (callbacks.onModalChange) callbacks.onModalChange(false);
   };
@@ -413,6 +474,13 @@ function createInterfaceManager(callbacks) {
     el('modal-save').classList.remove('hidden');
     if (callbacks.onModalChange) callbacks.onModalChange(true);
     renderSaveModal();
+  };
+
+  const openSettingsModal = () => {
+    closeAllModals();
+    activeModal = 'settings';
+    el('modal-settings').classList.remove('hidden');
+    if (callbacks.onModalChange) callbacks.onModalChange(true);
   };
 
   const openMissionsModal = () => {
@@ -613,12 +681,17 @@ function createInterfaceManager(callbacks) {
     el('hud-mode-label').textContent = state.modeLabel;
     el('hud-speed').innerHTML = `${Math.round(state.speedKmh)} <span style="font-size:13px;color:#cbd5e1;">km/h</span>`;
     el('hud-coords').textContent = `X: ${state.coords.x.toFixed(0)} · Y: ${state.coords.y.toFixed(1)} · Z: ${state.coords.z.toFixed(0)}`;
-    el('btn-quality').textContent = `画质: ${state.qualityLabel}`;
-    el('btn-auto-quality').textContent = `自动画质: ${state.autoQuality ? '开' : '关'} [O]`;
-    el('btn-auto-quality').classList.toggle('active', !!state.autoQuality);
-    el('btn-stress').classList.toggle('active', state.stressActive);
-    el('btn-time').textContent = `昼夜: ${state.timeLabel} [N]`;
-    el('btn-mute').textContent = `音效: ${state.muted ? '关' : '开'} [U]`;
+    el('settings-quality-group').querySelectorAll('[data-quality]').forEach((btn) => {
+      btn.classList.toggle('btn-primary', Number(btn.getAttribute('data-quality')) === state.qualityIdx);
+    });
+    el('btn-settings-auto-quality').textContent = `自动画质: ${state.autoQuality ? '开' : '关'}`;
+    el('btn-settings-auto-quality').classList.toggle('btn-emerald', !!state.autoQuality);
+    el('btn-settings-camera').textContent = `视角: ${state.cameraMode || '3P'}`;
+    el('btn-settings-mute').textContent = `音效: ${state.muted ? '关' : '开'}`;
+    el('btn-settings-mute').classList.toggle('btn-emerald', !state.muted);
+    el('btn-settings-stress').textContent = `应力透视: ${state.stressActive ? '开' : '关'}`;
+    el('btn-settings-stress').classList.toggle('btn-emerald', !!state.stressActive);
+    el('btn-settings-time').textContent = `昼夜: ${state.timeLabel}`;
 
     const pr = el('hud-prompt');
     if (state.promptText) { pr.textContent = state.promptText; pr.classList.remove('hidden'); } else pr.classList.add('hidden');
@@ -688,7 +761,7 @@ function createInterfaceManager(callbacks) {
       else { el('btn-reset-save').classList.add('hidden'); el('save-summary').textContent = ''; }
     },
     hideLaunchShowHud: () => { el('launch-overlay').classList.add('hidden'); el('hud').classList.remove('hidden'); },
-    showToast, showCombo, openMissionsModal, openMapModal, openCodexModal, openModesModal, openShopModal, openSaveModal, showTourOverlay, closeAllModals,
+    showToast, showCombo, openMissionsModal, openMapModal, openCodexModal, openModesModal, openShopModal, openSaveModal, openSettingsModal, showTourOverlay, closeAllModals,
     isModalOpen: () => activeModal !== null, updateHUD
   };
 }

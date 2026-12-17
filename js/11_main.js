@@ -67,6 +67,7 @@
       ui.showToast('存档已重置');
     },
     onCycleQuality: () => {},
+    onSetQuality: () => {},
     onToggleAutoQuality: () => {},
     onToggleStress: () => {},
     onCycleTime: () => {},
@@ -393,6 +394,12 @@
     ui.showToast('欢迎！按 [1] 拔出龙牙太刀 · [Q] 居合突进斩 · [J] 接取剧情任务');
   };
   callbacks.onCycleQuality = () => { applyQuality((qualityIdx + 1) % 3); ui.showToast(`画质模式：${qualityNames[qualityIdx]}`); };
+  callbacks.onSetQuality = (idx) => {
+    const next = Number(idx);
+    if (!Number.isInteger(next) || next < 0 || next > 2) return;
+    applyQuality(next);
+    ui.showToast(`画质模式：${qualityNames[qualityIdx]}`);
+  };
   callbacks.onToggleAutoQuality = () => {
     autoQuality = !autoQuality;
     ui.showToast(autoQuality ? '自动画质调节：已开启' : '自动画质调节：已关闭，当前画质将保持不变');
@@ -581,6 +588,7 @@
           parachuteOpen: playerState.parachuteOpen
         },
         hp: playerHP, armor: playerArmor, wantedStars, timeMode, qualityIdx, autoQuality,
+        muted: audio.muted, stressMode: bridgeSys.isStressMode(),
         vehicleType: playerState.vehicle ? playerState.vehicle.type : null,
         vehicleYaw: playerState.vehicle ? playerState.vehicle.yaw : null,
         activeMission: activeMission ? {
@@ -630,6 +638,12 @@
     if (rt.timeMode && ['day', 'sunset', 'night'].includes(rt.timeMode)) setTimeMode(rt.timeMode);
     if (Number.isInteger(rt.qualityIdx) && rt.qualityIdx >= 0 && rt.qualityIdx <= 2) applyQuality(rt.qualityIdx);
     if (typeof rt.autoQuality === 'boolean') autoQuality = rt.autoQuality;
+    if (typeof rt.muted === 'boolean' && rt.muted !== audio.muted) {
+      audio.toggleMute();
+      BridgeSpeech.enabled = !audio.muted;
+      if (audio.muted) BridgeSpeech.stop();
+    }
+    if (typeof rt.stressMode === 'boolean') bridgeSys.setStressMode(rt.stressMode);
     if (rt.activeMission && rt.activeMission.id) {
       const m = STORY_MISSIONS.find((x) => x.id === rt.activeMission.id);
       if (m) {
@@ -908,6 +922,7 @@
     else if (k === 'KeyX') callbacks.onToggleStress();
     else if (k === 'KeyJ') ui.openMissionsModal();
     else if (k === 'KeyK') ui.openSaveModal();
+    else if (k === 'KeyT') ui.openSettingsModal();
     else if (k === 'KeyM') ui.openMapModal();
     else if (k === 'KeyB') ui.openCodexModal();
     else if (k === 'KeyG') ui.openModesModal();
@@ -1163,7 +1178,8 @@
       isSniperScoped, showCrosshair: !playerState.vehicle && (playerState.cameraMode === '1P' || playerState.aiming),
       fps: displayFps, locationTitle: locT, locationSub: locS,
       modeLabel: playerState.vehicle ? `${playerState.vehicle.name} (${playerState.cameraMode})` : (playerState.parachuteOpen ? '高空跳伞' : `步行模式 (${playerState.cameraMode})`),
-      speedKmh, coords: refPos, promptText, qualityLabel: qualityNames[qualityIdx], autoQuality,
+      speedKmh, coords: refPos, promptText, qualityLabel: qualityNames[qualityIdx], qualityIdx, autoQuality,
+      cameraMode: playerState.cameraMode,
       stressActive: bridgeSys.isStressMode(), timeLabel: { day: '白昼', sunset: '黄昏', night: '夜景' }[timeMode],
       muted: audio.muted, missionHud, raceHud,
       playerPos: refPos, playerYaw: playerState.yaw, vehicles: vehMgr.drivableVehicles, timeNow: elapsedTime
