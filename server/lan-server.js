@@ -235,12 +235,13 @@ function handleMessage(client, msg) {
     do {
       code = Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
     } while (rooms.has(code));
-    const room = { code, name: sanitizeName(msg.roomName, `${name}的房间`), hostId: client.id, players: new Map() };
+    const room = { code, name: sanitizeName(msg.roomName, `${name}的房间`), hostId: client.id, players: new Map(), chatHistory: [] };
     rooms.set(code, room);
     client.name = name;
     room.players.set(client.id, { id: client.id, name, socket });
     client.roomCode = code;
     wsSendJson(socket, { type: 'joined', room: roomInfo(room), you: { id: client.id, name } });
+    wsSendJson(socket, { type: 'chat-history', messages: room.chatHistory });
     broadcast(room, { type: 'room', room: roomInfo(room) });
     console.log(`[房间 ${code}] ${name} 创建了房间`);
     return;
@@ -266,6 +267,7 @@ function handleMessage(client, msg) {
     room.players.set(client.id, { id: client.id, name, socket });
     client.roomCode = code;
     wsSendJson(socket, { type: 'joined', room: roomInfo(room), you: { id: client.id, name } });
+    wsSendJson(socket, { type: 'chat-history', messages: room.chatHistory || [] });
     broadcast(room, { type: 'room', room: roomInfo(room) });
     console.log(`[房间 ${code}] ${name} 加入了房间（${room.players.size} 人）`);
     return;
@@ -280,6 +282,19 @@ function handleMessage(client, msg) {
     const room = rooms.get(client.roomCode);
     if (!room) return;
     broadcast(room, { type: 'state', id: client.id, state: msg.state }, client.id);
+    return;
+  }
+  if (msg.type === 'chat') {
+    if (!client.roomCode) return;
+    const room = rooms.get(client.roomCode);
+    if (!room) return;
+    const text = String(msg.text == null ? '' : msg.text).replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!text) return;
+    const entry = { id: client.id, name: client.name || '玩家', text, at: Date.now() };
+    if (!room.chatHistory) room.chatHistory = [];
+    room.chatHistory.push(entry);
+    if (room.chatHistory.length > 50) room.chatHistory.shift();
+    broadcast(room, { type: 'chat', message: entry });
   }
 }
 

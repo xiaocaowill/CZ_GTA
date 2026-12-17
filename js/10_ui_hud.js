@@ -107,6 +107,14 @@ function createInterfaceManager(callbacks) {
         </div>
       </div>
 
+      <div id="mp-chat-panel" class="glass-panel interactive hidden">
+        <div id="mp-chat-messages"></div>
+        <div id="mp-chat-form">
+          <input id="mp-chat-input" type="text" maxlength="200" autocomplete="off" placeholder="按 Enter 开始聊天" />
+          <button id="btn-mp-chat-send" class="btn btn-primary btn-sm">发送</button>
+        </div>
+      </div>
+
       <div id="weapon-hotbar" class="weapon-hotbar glass-panel"></div>
 
       <div class="hud-bottom-right">
@@ -357,6 +365,19 @@ function createInterfaceManager(callbacks) {
   el('btn-mp-refresh').onclick = () => callbacks.onMpRefreshRooms();
   el('btn-mp-leave').onclick = () => callbacks.onMpLeaveRoom();
   el('mp-name').onchange = () => callbacks.onMpSetName(el('mp-name').value);
+  const sendChatFromInput = () => {
+    const input = el('mp-chat-input');
+    const text = input.value.trim();
+    if (text) callbacks.onMpSendChat(text);
+    input.value = '';
+    input.blur();
+  };
+  el('btn-mp-chat-send').onclick = sendChatFromInput;
+  el('mp-chat-input').addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); sendChatFromInput(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.target.value = ''; e.target.blur(); }
+  });
   el('btn-save-now').onclick = () => { if (callbacks.onSaveGame()) renderSaveModal(); };
   el('btn-new-save').onclick = () => {
     const input = el('new-save-name');
@@ -619,6 +640,24 @@ function createInterfaceManager(callbacks) {
   };
 
   const refreshMultiplayerModal = () => { if (activeModal === 'multiplayer') renderMultiplayerModal(); };
+
+  const updateMultiplayerChat = (messages, active) => {
+    const panel = el('mp-chat-panel');
+    if (!panel) return;
+    panel.classList.toggle('hidden', !active);
+    const box = el('mp-chat-messages');
+    if (!active) { box.innerHTML = ''; return; }
+    const state = callbacks.onMpGetState ? callbacks.onMpGetState() : null;
+    const selfId = state ? state.selfId : null;
+    const rows = Array.isArray(messages) ? messages : [];
+    box.innerHTML = rows.map((m) => `<div class="mp-chat-line ${m.id === selfId ? 'mp-chat-self' : ''}"><span class="mp-chat-name">${escapeHtml(m.name || '玩家')}：</span>${escapeHtml(m.text || '')}</div>`).join('');
+    box.scrollTop = box.scrollHeight;
+  };
+  const focusChatInput = () => {
+    const input = el('mp-chat-input');
+    if (input) input.focus();
+  };
+  const isChatInputFocused = () => !!document.activeElement && document.activeElement.id === 'mp-chat-input';
 
   const openMissionsModal = () => {
     closeAllModals(); activeModal = 'missions'; el('modal-missions').classList.remove('hidden');
@@ -904,7 +943,7 @@ function createInterfaceManager(callbacks) {
       else { el('btn-reset-save').classList.add('hidden'); el('save-summary').textContent = ''; }
     },
     hideLaunchShowHud: () => { el('launch-overlay').classList.add('hidden'); el('hud').classList.remove('hidden'); },
-    showToast, showCombo, openMissionsModal, openMapModal, openCodexModal, openModesModal, openShopModal, openSaveModal, openSettingsModal, openMultiplayerModal, refreshMultiplayerModal, showTourOverlay, closeAllModals,
+    showToast, showCombo, openMissionsModal, openMapModal, openCodexModal, openModesModal, openShopModal, openSaveModal, openSettingsModal, openMultiplayerModal, refreshMultiplayerModal, updateMultiplayerChat, focusChatInput, isChatInputFocused, showTourOverlay, closeAllModals,
     isModalOpen: () => activeModal !== null, updateHUD
   };
 }

@@ -98,6 +98,7 @@
     onMpLeaveRoom: () => {},
     onMpRefreshRooms: () => {},
     onMpSetName: () => {},
+    onMpSendChat: () => {},
     onSuicide: () => {},
     onTeleportPos: () => {},
     onTeleportBridge: () => {},
@@ -928,6 +929,7 @@
   if (!mpName) mpName = `玩家${Math.floor(1000 + Math.random() * 9000)}`;
   let mpLastSendAt = 0, mpLocalSpeed = 0, mpAutoJoinTried = false;
   const mpRemotePlayers = new Map();
+  const mpChatLog = [];
 
   function mpSanitizeName(name) {
     return String(name == null ? '' : name).replace(/[\r\n\t<>]/g, ' ').trim().slice(0, 16) || mpName || '玩家';
@@ -936,6 +938,19 @@
   function mpSend(obj) {
     if (!mpSocket || mpSocket.readyState !== WebSocket.OPEN) return false;
     try { mpSocket.send(JSON.stringify(obj)); return true; } catch (_) { return false; }
+  }
+  function mpPushChat(message) {
+    if (!message || typeof message.text !== 'string') return;
+    mpChatLog.push({
+      id: message.id || '',
+      name: String(message.name || '玩家').slice(0, 20),
+      text: String(message.text).slice(0, 200),
+      at: Number(message.at) || Date.now()
+    });
+    if (mpChatLog.length > 50) mpChatLog.shift();
+  }
+  function mpSyncChatUi() {
+    if (ui.updateMultiplayerChat) ui.updateMultiplayerChat(mpChatLog, !!mpRoom);
   }
   function mpLerpAngle(from, to, t) {
     let diff = to - from;
@@ -1108,9 +1123,11 @@
     } else if (msg.type === 'joined') {
       mpRoom = msg.room || null;
       if (msg.you && msg.you.name) mpName = msg.you.name;
+      mpChatLog.length = 0;
       mpClearRemotePlayers();
       mpSyncRemotePlayers();
       mpError = '';
+      mpSyncChatUi();
       ui.showToast(`已加入房间【${mpRoom ? mpRoom.name : ''}】`);
       mpRefreshUi();
     } else if (msg.type === 'room') {
@@ -1119,11 +1136,20 @@
       mpRefreshUi();
     } else if (msg.type === 'left') {
       mpRoom = null;
+      mpChatLog.length = 0;
       mpClearRemotePlayers();
+      mpSyncChatUi();
       ui.showToast('已离开房间');
       mpRefreshUi();
     } else if (msg.type === 'state') {
       mpHandleRemoteState(msg.id, msg.state);
+    } else if (msg.type === 'chat-history') {
+      mpChatLog.length = 0;
+      if (Array.isArray(msg.messages)) for (const m of msg.messages) mpPushChat(m);
+      mpSyncChatUi();
+    } else if (msg.type === 'chat') {
+      mpPushChat(msg.message);
+      mpSyncChatUi();
     } else if (msg.type === 'error') {
       mpError = String(msg.message || '服务器错误');
       ui.showToast(mpError, 'rgba(239,68,68,0.92)');
@@ -1160,7 +1186,7 @@
       if (mpSocket !== ws) return;
       const wasConnected = mpConnected;
       mpSocket = null; mpConnected = false; mpConnecting = false; mpPlayerId = null;
-      mpRoom = null; mpRooms = []; mpClearRemotePlayers();
+      mpRoom = null; mpRooms = []; mpChatLog.length = 0; mpClearRemotePlayers(); mpSyncChatUi();
       if (!mpError) mpError = wasConnected ? '与局域网服务器断开连接' : '无法连接局域网服务器';
       mpRefreshUi();
     };
@@ -1211,6 +1237,15 @@
   callbacks.onMpLeaveRoom = () => {
     if (mpConnected && mpRoom) mpSend({ type: 'leave' });
   };
+  callbacks.onMpSendChat = (text) => {
+    if (!mpConnected || !mpRoom) {
+      ui.showToast('请先加入房间再聊天', 'rgba(245,158,11,0.94)');
+      return;
+    }
+    const clean = String(text == null ? '' : text).replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!clean) return;
+    mpSend({ type: 'chat', text: clean });
+  };
 
   // 启动时自动恢复上次保存的运行时状态（旧版存档无 runtime 时保持默认出生点）
   if (loadedRuntime) applyRuntime(loadedRuntime);
@@ -1241,11 +1276,18 @@
   let nearestInteractAction = null, elapsedTime = 0;
   let lastWKeyDownAt = -Infinity, wDoubleTapSprint = false;
   window.addEventListener('keydown', (e) => {
+    if (ui.isChatInputFocused && ui.isChatInputFocused()) return;
     const k = e.code; keys[k] = true;
     if (!gameStarted) return;
     if (k === 'Escape') { if (tourState.active) callbacks.onExitTour(); else if (ui.isModalOpen()) ui.closeAllModals(); return; }
     if (ui.isModalOpen()) return;
     if (tourState.active) { if (k === 'KeyX') callbacks.onToggleStress(); else if (k === 'Space' || k === 'ArrowRight') callbacks.onNextTourShot(); return; }
+    if (k === 'Enter' && mpRoom) {
+      e.preventDefault();
+      for (const key of Object.keys(keys)) keys[key] = false;
+      ui.focusChatInput();
+      return;
+    }
     if (k === 'KeyW' && !e.repeat) {
       const nowMs = performance.now();
       if (nowMs - lastWKeyDownAt <= 300) wDoubleTapSprint = true;
@@ -1596,6 +1638,8 @@
     mpCreateRoom: (name) => callbacks.onMpCreateRoom(name),
     mpJoinRoom: (code, name) => callbacks.onMpJoinRoom(code, name),
     mpLeaveRoom: () => callbacks.onMpLeaveRoom(),
-    mpRefreshRooms: () => callbacks.onMpRefreshRooms()
+    mpRefreshRooms: () => callbacks.onMpRefreshRooms(),
+    mpSendChat: (text) => callbacks.onMpSendChat(text),
+    mpGetChat: () => mpChatLog.map((m) => ({ id: m.id, name: m.name, text: m.text, at: m.at }))
   };
 })();
