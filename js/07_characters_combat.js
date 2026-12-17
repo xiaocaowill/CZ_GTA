@@ -134,7 +134,7 @@ function createNPCSystem(scene, assets, bridgeDefs, bridgeLore, worldSurface, on
 
     meshRoot.traverse((o) => {
       if (o.isMesh) {
-        o.castShadow = false; // huge FPS boost on classroom GPUs!
+        o.castShadow = true;
         o.receiveShadow = true;
         o.frustumCulled = true;
         if (cfg.tint && o.material && (o.material.name === 'VanguardBodyMat' || o.material.name === 'Ch03_Body')) {
@@ -222,7 +222,7 @@ function createNPCSystem(scene, assets, bridgeDefs, bridgeLore, worldSurface, on
     const gRoot = new THREE.Group();
     const model = THREE.SkeletonUtils.clone(assets.soldier.scene);
     model.rotation.y = Math.PI;
-    model.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+    model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     const [px, py, pz] = bDef.pavilionPos;
     gRoot.position.set(px, py, pz);
     gRoot.rotation.y = Math.atan2(-px, -pz);

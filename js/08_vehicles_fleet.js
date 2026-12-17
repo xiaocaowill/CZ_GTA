@@ -54,7 +54,7 @@ function createVehicleMesh(type, assets, overrideColor = null) {
     car.rotation.y = Math.PI; // align Ferrari nose (-Z in glb) to +Z forward
     car.traverse((o) => {
       if (o.isMesh) {
-        o.castShadow = false;
+        o.castShadow = true;
         o.receiveShadow = true;
         if (o.material && o.material.name === 'Body_Color') {
           o.material = o.material.clone();
@@ -94,6 +94,9 @@ function createVehicleMesh(type, assets, overrideColor = null) {
       bodyGroup.add(fl);
       nitroFlames.push(fl);
     }
+    root.traverse((o) => {
+      if (o.isMesh) { o.castShadow = !(o.material && o.material.transparent); o.receiveShadow = true; }
+    });
     return { root, bodyGroup, wheels, mainRotor, tailRotor, sirenRed, sirenBlue, nitroFlames, driverHelmet, matPaint: customPaintMat, spec };
   }
 
@@ -177,6 +180,9 @@ function createVehicleMesh(type, assets, overrideColor = null) {
     for (const wz of [1.48, -1.48]) { addWheel(-0.98, 0.42, wz, 0.42, 0.28); addWheel(0.98, 0.42, wz, 0.42, 0.28); }
   }
 
+  root.traverse((o) => {
+    if (o.isMesh) { o.castShadow = !(o.material && o.material.transparent); o.receiveShadow = true; }
+  });
   return { root, bodyGroup, wheels, mainRotor, tailRotor, sirenRed, sirenBlue, nitroFlames, matPaint: customPaintMat, spec };
 }
 

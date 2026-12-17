@@ -268,6 +268,8 @@ function buildEnvironment(scene, textures, materials, waterNormalsTex) {
     }
   });
   pTrunkInst.instanceMatrix.needsUpdate = true; pLeafInst.instanceMatrix.needsUpdate = true;
+  pTrunkInst.castShadow = true; pTrunkInst.receiveShadow = true;
+  pLeafInst.castShadow = true; pLeafInst.receiveShadow = true;
   envGroup.add(pTrunkInst, pLeafInst);
 
   // Port Cranes, Lighthouse & Ships

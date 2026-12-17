@@ -94,21 +94,27 @@
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
+  const qualityShadowSizes = [1024, 2048, 4096];
   const applyQuality = (idx) => {
     qualityIdx = idx;
     const dpr = window.devicePixelRatio || 1;
     if (idx === 0) {
       renderer.setPixelRatio(1.0);
-      renderer.shadowMap.enabled = false;
     } else if (idx === 1) {
       renderer.setPixelRatio(Math.min(1.25, dpr));
-      renderer.shadowMap.enabled = true;
     } else {
       renderer.setPixelRatio(Math.min(2.0, dpr));
-      renderer.shadowMap.enabled = true;
+    }
+    // 所有画质档都保留实时阴影，仅调整阴影贴图分辨率
+    const shadowSize = qualityShadowSizes[idx];
+    if (sunLight.shadow.mapSize.x !== shadowSize) {
+      sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+      if (sunLight.shadow.map) {
+        sunLight.shadow.map.dispose();
+        sunLight.shadow.map = null;
+      }
     }
   };
-  applyQuality(1);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x60a5fa);
@@ -134,7 +140,10 @@
   sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 420;
   sunLight.shadow.camera.left = -85; sunLight.shadow.camera.right = 85;
   sunLight.shadow.camera.top = 85; sunLight.shadow.camera.bottom = -85;
+  sunLight.shadow.bias = -0.0005;
+  sunLight.shadow.normalBias = 0.2;
   scene.add(sunLight); scene.add(sunLight.target);
+  applyQuality(1);
 
   // 3. Build World, Merged Interiors, 10 Bridges, GLB NPCs & Ferrari Fleet
   const textures = createProceduralTextures(renderer.capabilities.getMaxAnisotropy());
