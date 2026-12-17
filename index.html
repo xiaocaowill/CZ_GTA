@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
+  <title>桥境 · 开放世界 GTA 终极版</title>
+  <link rel="stylesheet" href="./css/game.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="app-ui"></div>
+
+  <!-- 100% Offline Vendor & GLB Binary Bundles (file:// compatible!) -->
+  <script src="./vendor/draco_decoder_inline.js"></script>
+  <script src="./vendor/three.bundle.js"></script>
+  <script src="./assets/models_characters.js"></script>
+  <script src="./assets/models_vehicles.js"></script>
+  <script src="./assets/textures_pack.js"></script>
+
+  <!-- Modular Game Systems -->
+  <script src="./js/01_core.js"></script>
+  <script src="./js/02_world_topology.js"></script>
+  <script src="./js/03_environment.js"></script>
+  <script src="./js/04_interiors.js"></script>
+  <script src="./js/05_bridges.js"></script>
+  <script src="./js/06_lore_and_missions.js"></script>
+  <script src="./js/07_characters_combat.js"></script>
+  <script src="./js/08_vehicles_fleet.js"></script>
+  <script src="./js/09_weapons_fx.js"></script>
+  <script src="./js/10_ui_hud.js"></script>
+  <script src="./js/11_main.js"></script>
+</body>
+</html>
