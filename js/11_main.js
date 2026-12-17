@@ -91,6 +91,13 @@
     onExportSave: () => '',
     onImportSave: () => false,
     onGetSaveInfo: () => null,
+    onMpOpen: () => {},
+    onMpGetState: () => null,
+    onMpCreateRoom: () => {},
+    onMpJoinRoom: () => {},
+    onMpLeaveRoom: () => {},
+    onMpRefreshRooms: () => {},
+    onMpSetName: () => {},
     onSuicide: () => {},
     onTeleportPos: () => {},
     onTeleportBridge: () => {},
@@ -909,6 +916,302 @@
   callbacks.onImportSave = (text, name) => importSaveText(text, name);
   callbacks.onGetSaveInfo = () => getSaveInfo();
 
+  // ===== 局域网联机（第一版）：房间、玩家角色与玩家驾驶载具同步 =====
+  const MP_NAME_KEY = 'bridge_gta_mp_name_v1';
+  const mpSupported = location.protocol === 'http:' || location.protocol === 'https:';
+  const mpWsUrl = mpSupported ? `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws` : '';
+  const mpAutoRoom = mpSupported ? (new URLSearchParams(location.search).get('room') || '') : '';
+  let mpSocket = null, mpConnected = false, mpConnecting = false, mpPlayerId = null;
+  let mpRoom = null, mpRooms = [], mpError = '', mpServerInfo = null;
+  let mpName = '';
+  try { mpName = localStorage.getItem(MP_NAME_KEY) || ''; } catch (_) {}
+  if (!mpName) mpName = `玩家${Math.floor(1000 + Math.random() * 9000)}`;
+  let mpLastSendAt = 0, mpLocalSpeed = 0, mpAutoJoinTried = false;
+  const mpRemotePlayers = new Map();
+
+  function mpSanitizeName(name) {
+    return String(name == null ? '' : name).replace(/[\r\n\t<>]/g, ' ').trim().slice(0, 16) || mpName || '玩家';
+  }
+  function mpRefreshUi() { if (ui.refreshMultiplayerModal) ui.refreshMultiplayerModal(); }
+  function mpSend(obj) {
+    if (!mpSocket || mpSocket.readyState !== WebSocket.OPEN) return false;
+    try { mpSocket.send(JSON.stringify(obj)); return true; } catch (_) { return false; }
+  }
+  function mpLerpAngle(from, to, t) {
+    let diff = to - from;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    return from + diff * t;
+  }
+  function mpCreateNameSprite(name, yPos) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256; canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 256, 64);
+    ctx.fillStyle = 'rgba(15,23,42,0.78)';
+    ctx.fillRect(8, 12, 240, 40);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(name || '玩家').slice(0, 14), 128, 33);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: true, depthWrite: false }));
+    sprite.scale.set(2.8, 0.7, 1);
+    sprite.position.set(0, yPos || 2.35, 0);
+    return sprite;
+  }
+  function mpCreateRemoteRig(entry) {
+    const rig = window.BridgeCharacters.createPlayerGLBRig(assets);
+    rig.root.visible = false;
+    rig.root.add(mpCreateNameSprite(entry.name, 2.35));
+    scene.add(rig.root);
+    entry.rig = rig;
+    entry.rigOutfitId = null;
+  }
+  function mpRemoveRemoteVehicle(entry) {
+    if (entry.ghost) {
+      if (entry.ghost.root.parent) scene.remove(entry.ghost.root);
+      entry.ghost = null;
+    }
+    entry.vehicleType = null;
+  }
+  function mpRemoveRemotePlayer(entry) {
+    if (entry.rig && entry.rig.root.parent) scene.remove(entry.rig.root);
+    if (entry.ghost && entry.ghost.root.parent) scene.remove(entry.ghost.root);
+    entry.rig = null; entry.ghost = null;
+  }
+  function mpClearRemotePlayers() {
+    for (const entry of mpRemotePlayers.values()) mpRemoveRemotePlayer(entry);
+    mpRemotePlayers.clear();
+  }
+  function mpSyncRemotePlayers() {
+    if (!mpRoom) { mpClearRemotePlayers(); return; }
+    const present = new Set();
+    for (const p of mpRoom.players || []) {
+      if (p.id === mpPlayerId) continue;
+      present.add(p.id);
+      if (!mpRemotePlayers.has(p.id)) {
+        mpRemotePlayers.set(p.id, {
+          id: p.id, name: p.name, rig: null, ghost: null, vehicleType: null,
+          pos: new THREE.Vector3(), tmp: new THREE.Vector3(),
+          yaw: 0, vehicleYaw: 0, target: null, synced: false, initialized: false,
+          rigOutfitId: null
+        });
+      }
+    }
+    for (const [id, entry] of mpRemotePlayers) {
+      if (!present.has(id)) { mpRemoveRemotePlayer(entry); mpRemotePlayers.delete(id); }
+    }
+  }
+  function mpHandleRemoteState(id, state) {
+    const entry = mpRemotePlayers.get(id);
+    if (!entry || !state || typeof state !== 'object') return;
+    const x = Number(state.x), y = Number(state.y), z = Number(state.z);
+    if (![x, y, z].every(Number.isFinite)) return;
+    entry.target = {
+      x, y, z,
+      modelYaw: Number.isFinite(Number(state.modelYaw)) ? Number(state.modelYaw) : 0,
+      speed: Math.max(0, Number(state.speed) || 0),
+      onGround: state.onGround !== false,
+      parachute: !!state.parachute,
+      outfitId: typeof state.outfitId === 'string' ? state.outfitId : 'specops',
+      vehicleType: typeof state.vehicleType === 'string' && state.vehicleType ? state.vehicleType : null,
+      vehicleYaw: Number.isFinite(Number(state.vehicleYaw)) ? Number(state.vehicleYaw) : 0
+    };
+    if (!entry.initialized) {
+      entry.pos.set(x, y, z);
+      entry.yaw = entry.target.modelYaw;
+      entry.vehicleYaw = entry.target.vehicleYaw;
+      entry.initialized = true;
+    }
+    entry.synced = true;
+  }
+  function mpUpdateRemote(entry, dt) {
+    if (!entry.synced || !entry.target) return;
+    const t = entry.target;
+    const k = Math.min(1, dt * 14);
+    entry.tmp.set(t.x, t.y, t.z);
+    entry.pos.lerp(entry.tmp, k);
+    entry.yaw = mpLerpAngle(entry.yaw, t.modelYaw, k);
+    entry.vehicleYaw = mpLerpAngle(entry.vehicleYaw, t.vehicleYaw, k);
+    if (!entry.rig) mpCreateRemoteRig(entry);
+    if (entry.rigOutfitId !== t.outfitId) {
+      const outfit = OUTFITS_DATA.find((o) => o.id === t.outfitId) || OUTFITS_DATA[0];
+      entry.rig.applyOutfit(outfit);
+      entry.rigOutfitId = t.outfitId;
+    }
+    if (t.vehicleType) {
+      if (!entry.ghost || entry.vehicleType !== t.vehicleType) {
+        mpRemoveRemoteVehicle(entry);
+        const model = window.BridgeVehicles.createVehicleMesh(t.vehicleType, assets);
+        if (model.driverHelmet) model.driverHelmet.visible = false;
+        model.root.add(mpCreateNameSprite(entry.name, 2.9));
+        scene.add(model.root);
+        entry.ghost = model;
+        entry.vehicleType = t.vehicleType;
+      }
+      entry.rig.root.visible = false;
+      entry.ghost.root.visible = true;
+      entry.ghost.root.position.copy(entry.pos);
+      entry.ghost.root.rotation.set(0, entry.vehicleYaw, 0);
+      if (entry.ghost.mainRotor) entry.ghost.mainRotor.rotation.y += dt * 26;
+      if (entry.ghost.tailRotor) entry.ghost.tailRotor.rotation.x += dt * 34;
+    } else {
+      if (entry.ghost) mpRemoveRemoteVehicle(entry);
+      entry.rig.root.visible = true;
+      entry.rig.root.position.copy(entry.pos);
+      entry.rig.root.rotation.y = entry.yaw;
+      entry.rig.animate(t.speed, !t.onGround, false, dt, t.parachute);
+    }
+  }
+  function mpBuildLocalState() {
+    const inVehicle = !!playerState.vehicle;
+    const pos = inVehicle ? playerState.vehicle.pos : playerState.pos;
+    return {
+      x: +pos.x.toFixed(2), y: +pos.y.toFixed(2), z: +pos.z.toFixed(2),
+      yaw: +playerState.yaw.toFixed(3),
+      modelYaw: +playerRig.root.rotation.y.toFixed(3),
+      speed: +mpLocalSpeed.toFixed(1),
+      onGround: !!playerState.onGround,
+      parachute: !!playerState.parachuteOpen,
+      outfitId: saveData.outfitId,
+      vehicleType: inVehicle ? playerState.vehicle.type : null,
+      vehicleYaw: inVehicle ? +playerState.vehicle.yaw.toFixed(3) : 0
+    };
+  }
+  function mpUpdate(dt) {
+    if (mpConnected && mpRoom) {
+      const nowMs = performance.now();
+      if (nowMs - mpLastSendAt >= 50) {
+        mpLastSendAt = nowMs;
+        mpSend({ type: 'state', state: mpBuildLocalState() });
+      }
+    }
+    for (const entry of mpRemotePlayers.values()) mpUpdateRemote(entry, dt);
+  }
+  function mpHandleServerMessage(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'hello') {
+      mpPlayerId = msg.id;
+      mpConnected = true; mpConnecting = false; mpError = '';
+      mpServerInfo = msg.server && Array.isArray(msg.server.urls) ? msg.server : { urls: [location.origin], port: location.port };
+      mpSend({ type: 'list' });
+      if (mpAutoRoom && !mpAutoJoinTried) {
+        mpAutoJoinTried = true;
+        callbacks.onMpJoinRoom(mpAutoRoom, mpName);
+      }
+      mpRefreshUi();
+    } else if (msg.type === 'rooms') {
+      mpRooms = Array.isArray(msg.rooms) ? msg.rooms : [];
+      mpRefreshUi();
+    } else if (msg.type === 'joined') {
+      mpRoom = msg.room || null;
+      if (msg.you && msg.you.name) mpName = msg.you.name;
+      mpClearRemotePlayers();
+      mpSyncRemotePlayers();
+      mpError = '';
+      ui.showToast(`已加入房间【${mpRoom ? mpRoom.name : ''}】`);
+      mpRefreshUi();
+    } else if (msg.type === 'room') {
+      mpRoom = msg.room || null;
+      mpSyncRemotePlayers();
+      mpRefreshUi();
+    } else if (msg.type === 'left') {
+      mpRoom = null;
+      mpClearRemotePlayers();
+      ui.showToast('已离开房间');
+      mpRefreshUi();
+    } else if (msg.type === 'state') {
+      mpHandleRemoteState(msg.id, msg.state);
+    } else if (msg.type === 'error') {
+      mpError = String(msg.message || '服务器错误');
+      ui.showToast(mpError, 'rgba(239,68,68,0.92)');
+      mpRefreshUi();
+    }
+  }
+  function mpConnect() {
+    if (!mpSupported) {
+      mpError = '请通过局域网服务器地址打开游戏后再使用联机';
+      mpRefreshUi();
+      return;
+    }
+    if (mpSocket && (mpSocket.readyState === WebSocket.OPEN || mpSocket.readyState === WebSocket.CONNECTING)) return;
+    mpConnecting = true; mpError = '';
+    mpRefreshUi();
+    let ws;
+    try {
+      ws = new WebSocket(mpWsUrl);
+    } catch (err) {
+      mpConnecting = false; mpError = '无法创建联机连接';
+      mpRefreshUi();
+      return;
+    }
+    mpSocket = ws;
+    ws.onmessage = (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch (_) { return; }
+      mpHandleServerMessage(msg);
+    };
+    ws.onerror = () => {
+      if (!mpConnected) mpError = '连接局域网服务器失败，请确认服务器已启动';
+    };
+    ws.onclose = () => {
+      if (mpSocket !== ws) return;
+      const wasConnected = mpConnected;
+      mpSocket = null; mpConnected = false; mpConnecting = false; mpPlayerId = null;
+      mpRoom = null; mpRooms = []; mpClearRemotePlayers();
+      if (!mpError) mpError = wasConnected ? '与局域网服务器断开连接' : '无法连接局域网服务器';
+      mpRefreshUi();
+    };
+  }
+  function mpGetSnapshot() {
+    const urls = mpServerInfo && Array.isArray(mpServerInfo.urls) && mpServerInfo.urls.length
+      ? mpServerInfo.urls
+      : (mpSupported ? [location.origin] : []);
+    const room = mpRoom ? {
+      code: mpRoom.code, name: mpRoom.name, hostId: mpRoom.hostId,
+      players: (mpRoom.players || []).map((p) => ({ id: p.id, name: p.name, isHost: p.id === mpRoom.hostId, isSelf: p.id === mpPlayerId }))
+    } : null;
+    const inviteUrl = room && urls[0] ? `${String(urls[0]).replace(/\/$/, '')}/?room=${encodeURIComponent(room.code)}` : '';
+    return {
+      supported: mpSupported, connected: mpConnected, connecting: mpConnecting,
+      serverUrls: urls, name: mpName, room, rooms: mpRooms.slice(), inviteUrl,
+      error: mpError, selfId: mpPlayerId, autoRoom: mpAutoRoom,
+      remotePlayers: [...mpRemotePlayers.values()].map((e) => ({ id: e.id, name: e.name, synced: e.synced, x: e.pos.x, y: e.pos.y, z: e.pos.z, vehicleType: e.vehicleType }))
+    };
+  }
+  function mpRememberName(name) {
+    mpName = mpSanitizeName(name);
+    try { localStorage.setItem(MP_NAME_KEY, mpName); } catch (_) {}
+    return mpName;
+  }
+  callbacks.onMpOpen = () => {
+    if (!mpSupported) { mpError = '请通过局域网服务器地址打开游戏后再使用联机'; mpRefreshUi(); return; }
+    if (!mpSocket) mpConnect();
+    else if (mpConnected) { mpSend({ type: 'list' }); mpRefreshUi(); }
+  };
+  callbacks.onMpGetState = () => mpGetSnapshot();
+  callbacks.onMpSetName = (name) => { mpRememberName(name); mpRefreshUi(); };
+  callbacks.onMpRefreshRooms = () => { if (mpConnected) mpSend({ type: 'list' }); };
+  callbacks.onMpCreateRoom = (name) => {
+    if (!mpConnected) { mpError = '尚未连接局域网服务器'; mpRefreshUi(); return; }
+    mpRememberName(name);
+    mpError = '';
+    mpSend({ type: 'create', name: mpName, roomName: `${mpName}的房间` });
+  };
+  callbacks.onMpJoinRoom = (code, name) => {
+    if (!mpConnected) { mpError = '尚未连接局域网服务器'; mpRefreshUi(); return; }
+    const roomCode = String(code || '').trim().toUpperCase();
+    if (!roomCode) { mpError = '请输入房间码'; mpRefreshUi(); return; }
+    mpRememberName(name);
+    mpError = '';
+    mpSend({ type: 'join', code: roomCode, name: mpName });
+  };
+  callbacks.onMpLeaveRoom = () => {
+    if (mpConnected && mpRoom) mpSend({ type: 'leave' });
+  };
+
   // 启动时自动恢复上次保存的运行时状态（旧版存档无 runtime 时保持默认出生点）
   if (loadedRuntime) applyRuntime(loadedRuntime);
 
@@ -964,6 +1267,7 @@
     else if (k === 'KeyJ') ui.openMissionsModal();
     else if (k === 'KeyK') ui.openSaveModal();
     else if (k === 'KeyT') ui.openSettingsModal();
+    else if (k === 'KeyY') ui.openMultiplayerModal();
     else if (k === 'KeyM') ui.openMapModal();
     else if (k === 'KeyB') ui.openCodexModal();
     else if (k === 'KeyG') ui.openModesModal();
@@ -1001,6 +1305,7 @@
     const rawDt = Math.max(0, (now - lastTime) / 1000);
     const dt = Math.min(0.05, rawDt);
     lastTime = now; elapsedTime += dt;
+    mpLocalSpeed = 0;
     if (gameStarted && now - lastAutoSaveAt >= 20000) { lastAutoSaveAt = now; persist(); }
     if (gameStarted && !timeLocked) {
       worldHours = (worldHours + rawDt / 60) % 24;
@@ -1020,6 +1325,7 @@
     if (bridgeSys.basculeAnim) bridgeSys.basculeAnim.update(dt);
     env.update(dt, elapsedTime, WorldState.basculeOpenFraction, (open) => { if (bridgeSys.basculeAnim && !activeMission) bridgeSys.basculeAnim.setTarget(open); });
     interiors.update(elapsedTime);
+    mpUpdate(dt);
 
     const refPos = callbacks.getPlayerPos();
     vehMgr.updateAIAndPolice(dt, elapsedTime, refPos, wantedStars, playerState.raceActive);
@@ -1073,6 +1379,7 @@
       const v = playerState.vehicle;
       vehMgr.updatePlayerVehicle(v, inputState, dt, elapsedTime);
       speedKmh = Math.abs(v.speed) * 3.6;
+      mpLocalSpeed = Math.abs(v.speed);
       audio.updateEngine(true, speedKmh, v.spec.isHelicopter);
       const [sx, sy, sz] = v.spec.seatOffset;
       playerRig.root.position.set(v.pos.x + Math.sin(v.yaw) * sz + Math.cos(v.yaw) * sx, v.pos.y + sy, v.pos.z + Math.cos(v.yaw) * sz - Math.sin(v.yaw) * sx);
@@ -1115,6 +1422,7 @@
         }
       }
       speedKmh = actualSpd * 3.6;
+      mpLocalSpeed = actualSpd;
 
       if (playerState.aiming || playerState.firing) playerRig.root.rotation.y = playerState.yaw + Math.PI;
       else if (mLen > 0.01) {
@@ -1252,6 +1560,7 @@
         inVehicle: playerState.vehicle ? playerState.vehicle.name : null,
         stressMode: bridgeSys.isStressMode(), tourActive: tourState.active,
         qualityIdx, autoQuality, worldHours, timeLocked,
+        mpConnected, mpRoomCode: mpRoom ? mpRoom.code : null, mpRemotePlayers: mpRemotePlayers.size,
         basculeOpenFraction: WorldState.basculeOpenFraction,
         activeMissionId: activeMission ? activeMission.mission.id : null,
         loadedModels: ['soldier', 'michelle', 'ferrari'],
@@ -1281,6 +1590,12 @@
     setAutoQuality: (on) => { autoQuality = !!on; },
     setTime: (hours) => callbacks.onSetTime(hours),
     adjustTime: (delta) => callbacks.onAdjustTime(delta),
-    setTimeLocked: (locked) => { if (!!locked !== timeLocked) callbacks.onToggleTimeLock(); }
+    setTimeLocked: (locked) => { if (!!locked !== timeLocked) callbacks.onToggleTimeLock(); },
+    getMultiplayerState: () => mpGetSnapshot(),
+    mpConnect: () => callbacks.onMpOpen(),
+    mpCreateRoom: (name) => callbacks.onMpCreateRoom(name),
+    mpJoinRoom: (code, name) => callbacks.onMpJoinRoom(code, name),
+    mpLeaveRoom: () => callbacks.onMpLeaveRoom(),
+    mpRefreshRooms: () => callbacks.onMpRefreshRooms()
   };
 })();

@@ -33,7 +33,7 @@ function createInterfaceManager(callbacks) {
         <div style="margin-top:12px;font-size:12px;color:#64748b;line-height:1.6;">
           操作：<kbd>WASD</kbd> 移动/驾驶 · <kbd>双击 W</kbd> 步行疾跑 · <kbd>Shift</kbd> 冲刺/氮气 · <kbd>Space</kbd> 跳/开伞/直升机上升 ·
           <kbd>左键</kbd> 挥刀/开火/机炮 · <kbd>Q</kbd> 太刀居合突进斩 · <kbd>右键</kbd> 瞄准/8x狙击/导弹 ·
-          <kbd>1-7</kbd> 切武器 · <kbd>F</kbd> 上下车/开飞机 · <kbd>E</kbd> 进屋/买房/导览 · <kbd>J</kbd> 剧情任务 · <kbd>B</kbd> 桥梁导览 · <kbd>M</kbd> 全图传送 · <kbd>K</kbd> 存档管理 · <kbd>T</kbd> 设置 · <kbd>R</kbd> 自杀
+          <kbd>1-7</kbd> 切武器 · <kbd>F</kbd> 上下车/开飞机 · <kbd>E</kbd> 进屋/买房/导览 · <kbd>J</kbd> 剧情任务 · <kbd>B</kbd> 桥梁导览 · <kbd>M</kbd> 全图传送 · <kbd>K</kbd> 存档管理 · <kbd>T</kbd> 设置 · <kbd>Y</kbd> 联机 · <kbd>R</kbd> 自杀
         </div>
       </div>
     </div>
@@ -88,6 +88,7 @@ function createInterfaceManager(callbacks) {
           <button id="btn-open-map" class="btn btn-primary btn-sm interactive">全图传送 [M]</button>
           <button id="btn-open-codex" class="btn btn-amber btn-sm interactive">桥梁导览 [B]</button>
           <button id="btn-open-save" class="btn btn-amber btn-sm interactive">存档 [K]</button>
+          <button id="btn-open-multiplayer" class="btn btn-primary btn-sm interactive">联机 [Y]</button>
           <button id="btn-open-settings" class="btn btn-sm interactive">设置 [T]</button>
         </div>
       </div>
@@ -292,6 +293,31 @@ function createInterfaceManager(callbacks) {
         </p>
       </div>
     </div>
+
+    <div id="modal-multiplayer" class="modal-backdrop hidden">
+      <div class="modal-box" style="width:min(780px,95vw);max-height:88vh;overflow-y:auto;">
+        <div class="modal-header">
+          <div class="modal-title">局域网联机 [Y]</div>
+          <button id="btn-close-multiplayer" class="btn btn-sm">关闭 [ESC]</button>
+        </div>
+        <div id="mp-status" style="padding:10px 12px;border:1px solid rgba(148,163,184,0.28);border-radius:10px;background:rgba(15,23,42,0.72);font-size:13px;margin-bottom:10px;"></div>
+        <div id="mp-server-info" style="font-size:12.5px;color:#94a3b8;line-height:1.7;margin-bottom:10px;"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="mp-name" type="text" maxlength="16" placeholder="玩家昵称" style="min-width:150px;padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.85);color:#e2e8f0;font-size:12.5px;" />
+          <button id="btn-mp-create" class="btn btn-emerald btn-sm">创建房间</button>
+          <input id="mp-room-code" type="text" maxlength="8" placeholder="房间码" style="width:100px;padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.85);color:#e2e8f0;font-size:12.5px;" />
+          <button id="btn-mp-join" class="btn btn-primary btn-sm">加入房间</button>
+          <button id="btn-mp-refresh" class="btn btn-amber btn-sm">刷新房间列表</button>
+          <button id="btn-mp-leave" class="btn btn-danger btn-sm">离开房间</button>
+        </div>
+        <div id="mp-room" style="margin-top:12px;"></div>
+        <div id="mp-rooms" style="margin-top:12px;"></div>
+        <p style="margin:12px 0 0;font-size:12px;color:#94a3b8;line-height:1.6;">
+          联机第一版：玩家可以看到彼此的位置、朝向、动作、跳跃、上下车和驾驶的车辆；NPC、交通车、任务与战斗暂时由各玩家本地独立运行。
+          房主电脑需要保持服务器运行；房主浏览器退出时房主身份会转交给剩余玩家，所有玩家离开后房间关闭。
+        </p>
+      </div>
+    </div>
   `;
 
   el('btn-start-free').onclick = () => callbacks.onStart();
@@ -303,6 +329,7 @@ function createInterfaceManager(callbacks) {
   el('btn-open-codex').onclick = () => openCodexModal();
   el('btn-open-save').onclick = () => openSaveModal();
   el('btn-open-settings').onclick = () => openSettingsModal();
+  el('btn-open-multiplayer').onclick = () => openMultiplayerModal();
   el('settings-quality-group').querySelectorAll('[data-quality]').forEach((btn) => {
     btn.onclick = () => callbacks.onSetQuality(Number(btn.getAttribute('data-quality')));
   });
@@ -324,6 +351,12 @@ function createInterfaceManager(callbacks) {
   el('btn-close-shop').onclick = () => closeAllModals();
   el('btn-close-save').onclick = () => closeAllModals();
   el('btn-close-settings').onclick = () => closeAllModals();
+  el('btn-close-multiplayer').onclick = () => closeAllModals();
+  el('btn-mp-create').onclick = () => callbacks.onMpCreateRoom(el('mp-name').value);
+  el('btn-mp-join').onclick = () => callbacks.onMpJoinRoom(el('mp-room-code').value, el('mp-name').value);
+  el('btn-mp-refresh').onclick = () => callbacks.onMpRefreshRooms();
+  el('btn-mp-leave').onclick = () => callbacks.onMpLeaveRoom();
+  el('mp-name').onchange = () => callbacks.onMpSetName(el('mp-name').value);
   el('btn-save-now').onclick = () => { if (callbacks.onSaveGame()) renderSaveModal(); };
   el('btn-new-save').onclick = () => {
     const input = el('new-save-name');
@@ -387,7 +420,7 @@ function createInterfaceManager(callbacks) {
   };
 
   const closeAllModals = () => {
-    ['modal-missions', 'modal-map', 'modal-codex', 'modal-modes', 'modal-shop', 'modal-save', 'modal-settings'].forEach((id) => el(id).classList.add('hidden'));
+    ['modal-missions', 'modal-map', 'modal-codex', 'modal-modes', 'modal-shop', 'modal-save', 'modal-settings', 'modal-multiplayer'].forEach((id) => el(id).classList.add('hidden'));
     activeModal = null;
     if (callbacks.onModalChange) callbacks.onModalChange(false);
   };
@@ -497,6 +530,95 @@ function createInterfaceManager(callbacks) {
     el('modal-settings').classList.remove('hidden');
     if (callbacks.onModalChange) callbacks.onModalChange(true);
   };
+
+  const renderMultiplayerModal = () => {
+    const state = callbacks.onMpGetState ? callbacks.onMpGetState() : null;
+    const statusEl = el('mp-status'), infoEl = el('mp-server-info');
+    if (!statusEl) return;
+    if (!state) {
+      statusEl.textContent = '联机模块尚未初始化';
+      return;
+    }
+    let statusText = '未连接';
+    let statusColor = '#94a3b8';
+    if (!state.supported) {
+      statusText = '当前页面不是通过局域网服务器打开的，无法联机。请运行“启动局域网服务器.bat”，打开控制台显示的地址进入游戏。';
+      statusColor = '#fbbf24';
+    } else if (state.connecting) {
+      statusText = '正在连接局域网服务器...';
+      statusColor = '#38bdf8';
+    } else if (state.connected) {
+      statusText = state.room ? `已连接并加入房间【${state.room.name}】` : '已连接局域网服务器';
+      statusColor = '#34d399';
+    } else if (state.error) {
+      statusText = state.error;
+      statusColor = '#f87171';
+    }
+    statusEl.innerHTML = `<span style="font-weight:800;color:${statusColor};">${escapeHtml(statusText)}</span>${state.error && state.connected ? `<span style="color:#f87171;margin-left:8px;">${escapeHtml(state.error)}</span>` : ''}`;
+
+    if (!state.supported) {
+      infoEl.innerHTML = '提示：先运行游戏目录下的 <strong>启动局域网服务器.bat</strong>，然后让房主和其他玩家都用浏览器打开控制台里显示的 <code>http://房主IP:8787</code> 地址。';
+    } else if (state.serverUrls && state.serverUrls.length) {
+      infoEl.innerHTML = '其他玩家用浏览器打开：' + state.serverUrls.map((u) => `<code>${escapeHtml(u)}</code>`).join(' 或 ') + '<br>同一个服务器的玩家按 <kbd>Y</kbd> 打开此面板即可创建或加入房间。';
+    } else {
+      infoEl.textContent = '正在获取局域网服务器地址...';
+    }
+
+    const nameInput = el('mp-name');
+    if (document.activeElement !== nameInput) nameInput.value = state.name || '';
+    el('btn-mp-create').disabled = !state.connected;
+    el('btn-mp-join').disabled = !state.connected;
+    el('btn-mp-refresh').disabled = !state.connected;
+    el('btn-mp-leave').disabled = !state.room;
+
+    const roomEl = el('mp-room');
+    if (state.room) {
+      const players = (state.room.players || []).map((p) => `<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:13px;"><span>${escapeHtml(p.name)}${p.isSelf ? '（你）' : ''}</span><span style="color:${p.isHost ? '#fbbf24' : '#94a3b8'};">${p.isHost ? '★ 房主' : '玩家'}</span></div>`).join('');
+      roomEl.innerHTML = `
+        <div style="padding:12px;border:1px solid rgba(52,211,153,0.45);border-radius:10px;background:rgba(15,23,42,0.72);">
+          <div style="font-weight:800;color:#34d399;margin-bottom:6px;">当前房间：${escapeHtml(state.room.name)} <span style="color:#fbbf24;">房间码 ${escapeHtml(state.room.code)}</span></div>
+          <div style="font-size:12.5px;color:#cbd5e1;margin-bottom:6px;">${players}</div>
+          ${state.inviteUrl ? `<div style="font-size:12px;color:#94a3b8;word-break:break-all;">邀请链接：<code>${escapeHtml(state.inviteUrl)}</code></div>` : ''}
+        </div>
+      `;
+    } else {
+      roomEl.innerHTML = '<div style="padding:10px 12px;border:1px dashed rgba(148,163,184,0.3);border-radius:10px;color:#94a3b8;font-size:13px;">尚未加入房间。可以点击“创建房间”当房主，或输入房间码/点击下方列表加入。</div>';
+    }
+
+    const listEl = el('mp-rooms');
+    if (!state.connected || state.room) {
+      listEl.innerHTML = state.room ? '' : '<div style="font-size:12px;color:#64748b;">连接服务器后可以获取房间列表。</div>';
+      return;
+    }
+    const rooms = Array.isArray(state.rooms) ? state.rooms : [];
+    if (!rooms.length) {
+      listEl.innerHTML = '<div style="padding:10px 12px;border:1px dashed rgba(148,163,184,0.3);border-radius:10px;color:#94a3b8;font-size:13px;">当前没有局域网房间，点击“创建房间”成为房主。</div>';
+      return;
+    }
+    listEl.innerHTML = '<div style="font-weight:800;color:#38bdf8;font-size:13px;margin-bottom:6px;">局域网房间列表</div>' + rooms.map((r) => `
+      <div class="bridge-row" style="align-items:center;">
+        <div>
+          <div style="font-weight:800;color:#fbbf24;font-size:13.5px;">${escapeHtml(r.name)} <span style="color:#94a3b8;font-weight:400;">房间码 ${escapeHtml(r.code)}</span></div>
+          <div style="font-size:12px;color:#94a3b8;">房主：${escapeHtml(r.hostName || '未知')} · ${Number(r.count) || 0}/${Number(r.maxPlayers) || 8} 人</div>
+        </div>
+        <button class="btn btn-emerald btn-sm" data-mp-join-code="${escapeHtml(r.code)}">加入此房间</button>
+      </div>
+    `).join('');
+    listEl.querySelectorAll('[data-mp-join-code]').forEach((btn) => {
+      btn.onclick = () => callbacks.onMpJoinRoom(btn.getAttribute('data-mp-join-code'), el('mp-name').value);
+    });
+  };
+
+  const openMultiplayerModal = () => {
+    closeAllModals();
+    activeModal = 'multiplayer';
+    el('modal-multiplayer').classList.remove('hidden');
+    if (callbacks.onModalChange) callbacks.onModalChange(true);
+    if (callbacks.onMpOpen) callbacks.onMpOpen();
+    renderMultiplayerModal();
+  };
+
+  const refreshMultiplayerModal = () => { if (activeModal === 'multiplayer') renderMultiplayerModal(); };
 
   const openMissionsModal = () => {
     closeAllModals(); activeModal = 'missions'; el('modal-missions').classList.remove('hidden');
@@ -782,7 +904,7 @@ function createInterfaceManager(callbacks) {
       else { el('btn-reset-save').classList.add('hidden'); el('save-summary').textContent = ''; }
     },
     hideLaunchShowHud: () => { el('launch-overlay').classList.add('hidden'); el('hud').classList.remove('hidden'); },
-    showToast, showCombo, openMissionsModal, openMapModal, openCodexModal, openModesModal, openShopModal, openSaveModal, openSettingsModal, showTourOverlay, closeAllModals,
+    showToast, showCombo, openMissionsModal, openMapModal, openCodexModal, openModesModal, openShopModal, openSaveModal, openSettingsModal, openMultiplayerModal, refreshMultiplayerModal, showTourOverlay, closeAllModals,
     isModalOpen: () => activeModal !== null, updateHUD
   };
 }
