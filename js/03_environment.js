@@ -69,6 +69,7 @@ function buildEnvironment(scene, textures, materials, waterNormalsTex) {
       k0.sunPos[2] + (k1.sunPos[2] - k0.sunPos[2]) * t
     );
     waterMat.color.copy(mix(k0.water, k1.water));
+    updateStreetLights(h);
     return {
       sunIntensity: k0.sunI + (k1.sunI - k0.sunI) * t,
       hemiIntensity: k0.hemiI + (k1.hemiI - k0.hemiI) * t,
@@ -190,6 +191,58 @@ function buildEnvironment(scene, textures, materials, waterNormalsTex) {
   const rzM = new THREE.Mesh(mergeGeometries(roadPartsZ), materials.asphalt); rzM.receiveShadow = true; envGroup.add(rzM);
   const rxM = new THREE.Mesh(mergeGeometries(roadPartsX), materials.asphalt); rxM.receiveShadow = true; envGroup.add(rxM);
   const swM = new THREE.Mesh(mergeGeometries(sidewalkParts), materials.sidewalk); swM.receiveShadow = true; envGroup.add(swM);
+
+  // Street Lamps: simple square-base tall cuboids, gray by day and glowing warm at night
+  const streetLampPositions = [];
+  const lampSeen = new Set();
+  const addLamp = (x, z) => {
+    const key = `${Math.round(x)},${Math.round(z)}`;
+    if (lampSeen.has(key)) return;
+    lampSeen.add(key);
+    streetLampPositions.push([x, z]);
+  };
+  for (const seg of ROAD_SEGMENTS) {
+    const len = seg.max - seg.min;
+    const count = Math.max(1, Math.floor(len / 38));
+    for (let i = 0; i <= count; i++) {
+      const along = seg.min + (len * i) / count;
+      const lateral = seg.halfW + 1.45;
+      for (const side of [-1, 1]) {
+        if (seg.axis === 'z') addLamp(seg.coord + side * lateral, along);
+        else addLamp(along, seg.coord + side * lateral);
+      }
+    }
+  }
+  const STREET_LAMP_HEIGHT = 5.4;
+  const streetLampMat = new THREE.MeshStandardMaterial({
+    color: 0x8b95a1,
+    emissive: 0xffd27a,
+    emissiveIntensity: 0,
+    roughness: 0.72,
+    metalness: 0.12
+  });
+  let streetLampNight = false;
+  function updateStreetLights(hours) {
+    const on = hours < 6 || hours >= 19;
+    if (on === streetLampNight) return;
+    streetLampNight = on;
+    streetLampMat.emissiveIntensity = on ? 2.6 : 0;
+    streetLampMat.color.setHex(on ? 0xfff1c2 : 0x8b95a1);
+  }
+  const streetLampMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.44, STREET_LAMP_HEIGHT, 0.44), streetLampMat, streetLampPositions.length);
+  const lampDummy = new THREE.Object3D();
+  streetLampPositions.forEach(([x, z], idx) => {
+    lampDummy.position.set(x, LAND_Y + 0.2 + STREET_LAMP_HEIGHT * 0.5, z);
+    lampDummy.rotation.set(0, 0, 0);
+    lampDummy.scale.set(1, 1, 1);
+    lampDummy.updateMatrix();
+    streetLampMesh.setMatrixAt(idx, lampDummy.matrix);
+  });
+  streetLampMesh.instanceMatrix.needsUpdate = true;
+  streetLampMesh.castShadow = true;
+  streetLampMesh.receiveShadow = true;
+  streetLampMesh.name = 'StreetLamps';
+  envGroup.add(streetLampMesh);
 
   const stuntParts = [];
   for (const sl of WALKABLE_SLABS) {
