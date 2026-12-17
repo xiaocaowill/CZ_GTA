@@ -282,7 +282,7 @@ function createInterfaceManager(callbacks) {
           <div class="bridge-row" style="align-items:center;">
             <div>
               <div style="font-weight:700;font-size:13.5px;">手动设置时间</div>
-              <div style="font-size:11.5px;color:#94a3b8;">拖动滑块选择 00:00 - 24:00，天空与光照会立即变化</div>
+              <div style="font-size:11.5px;color:#94a3b8;">拖动滑块选择一天中的任意时间，天空与光照会立即变化</div>
             </div>
             <input id="settings-time-slider" type="range" min="0" max="23.75" step="0.25" value="10" style="flex:1;min-width:220px;accent-color:#fbbf24;" />
           </div>
