@@ -33,7 +33,7 @@ function createInterfaceManager(callbacks) {
         <div style="margin-top:12px;font-size:12px;color:#64748b;line-height:1.6;">
           操作：<kbd>WASD</kbd> 移动/驾驶 · <kbd>Shift</kbd> 冲刺/氮气 · <kbd>Space</kbd> 跳/开伞/直升机上升 ·
           <kbd>左键</kbd> 挥刀/开火/机炮 · <kbd>Q</kbd> 太刀居合突进斩 · <kbd>右键</kbd> 瞄准/8x狙击/导弹 ·
-          <kbd>1-7</kbd> 切武器 · <kbd>F</kbd> 上下车/开飞机 · <kbd>E</kbd> 进屋/买房/导览 · <kbd>J</kbd> 剧情任务 · <kbd>B</kbd> 桥梁导览 · <kbd>M</kbd> 全图传送 · <kbd>K</kbd> 存档管理
+          <kbd>1-7</kbd> 切武器 · <kbd>F</kbd> 上下车/开飞机 · <kbd>E</kbd> 进屋/买房/导览 · <kbd>J</kbd> 剧情任务 · <kbd>B</kbd> 桥梁导览 · <kbd>M</kbd> 全图传送 · <kbd>K</kbd> 存档管理 · <kbd>R</kbd> 自杀 · <kbd>O</kbd> 自动画质开关
         </div>
       </div>
     </div>
@@ -51,6 +51,7 @@ function createInterfaceManager(callbacks) {
           <div id="hud-loc-sub" class="loc-sub">前方玻璃博物馆，左侧停机坪武装直升机，右侧法拉利与枪店</div>
           <div class="hud-chip-row">
             <button id="btn-quality" class="chip-btn">画质: 高清平衡</button>
+            <button id="btn-auto-quality" class="chip-btn">自动画质: 开 [O]</button>
             <button id="btn-stress" class="chip-btn">应力透视 [X]</button>
             <button id="btn-time" class="chip-btn">昼夜: 白昼 [N]</button>
             <button id="btn-clear-stars" class="chip-btn">消星 [P]</button>
@@ -199,24 +200,26 @@ function createInterfaceManager(callbacks) {
     </div>
 
     <div id="modal-save" class="modal-backdrop hidden">
-      <div class="modal-box" style="width:min(640px,95vw);">
+      <div class="modal-box" style="width:min(840px,95vw);max-height:88vh;overflow-y:auto;">
         <div class="modal-header">
-          <div class="modal-title">存档管理 · 保存 / 读取 / 写入存档 [K]</div>
+          <div class="modal-title">高级存档管理 · 多存档位 [K]</div>
           <button id="btn-close-save" class="btn btn-sm">关闭 [ESC]</button>
         </div>
         <div id="save-modal-info" style="margin-bottom:12px;"></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button id="btn-save-now" class="btn btn-emerald btn-sm">保存当前进度</button>
-          <button id="btn-load-now" class="btn btn-primary btn-sm">读取最近存档</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button id="btn-save-now" class="btn btn-emerald btn-sm">保存到当前存档</button>
+          <input id="new-save-name" type="text" maxlength="30" placeholder="新存档名称（可选）" style="min-width:170px;padding:7px 10px;border-radius:8px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.85);color:#e2e8f0;font-size:12.5px;" />
+          <button id="btn-new-save" class="btn btn-purple btn-sm">新建存档并写入</button>
           <button id="btn-export-save" class="btn btn-amber btn-sm">写入存档文件 (.json)</button>
           <button id="btn-import-save" class="btn btn-purple btn-sm">读取存档文件</button>
-          <button id="btn-reset-save-hud" class="btn btn-danger btn-sm">重置存档</button>
+          <button id="btn-reset-save-hud" class="btn btn-danger btn-sm">清空所有存档</button>
           <input id="save-file-input" type="file" accept=".json,application/json" class="hidden" />
         </div>
+        <div id="save-slot-list" style="margin-top:12px;display:flex;flex-direction:column;gap:8px;"></div>
         <p style="margin:12px 0 0;font-size:12px;color:#94a3b8;line-height:1.6;">
-          说明：保存会把当前进度写入浏览器本地存储（localStorage），游戏也会每 20 秒自动保存，并在关闭/切出页面时写入；
-          读取会恢复现金、武器、房产、任务、玩家位置、血量护甲、通缉星级、昼夜与载具状态；
-          “写入存档文件”会下载 .json 备份文件，可通过“读取存档文件”导入到其他电脑或浏览器。
+          说明：每个存档位独立保存进度；“写入此存档”会覆盖该存档位并设为当前自动保存目标，
+          “读取”会恢复现金、武器、房产、任务、玩家位置、血量护甲、通缉星级、昼夜、载具与任务进度；
+          游戏每 20 秒自动写入当前存档位；“写入存档文件”会下载 .json 备份，“读取存档文件”会作为新存档导入并立即读取。
         </p>
       </div>
     </div>
@@ -225,6 +228,7 @@ function createInterfaceManager(callbacks) {
   el('btn-start-free').onclick = () => callbacks.onStart();
   el('btn-reset-save').onclick = () => callbacks.onResetSave();
   el('btn-quality').onclick = () => callbacks.onCycleQuality();
+  el('btn-auto-quality').onclick = () => callbacks.onToggleAutoQuality();
   el('btn-stress').onclick = () => callbacks.onToggleStress();
   el('btn-time').onclick = () => callbacks.onCycleTime();
   el('btn-clear-stars').onclick = () => callbacks.onClearWanted();
@@ -245,8 +249,20 @@ function createInterfaceManager(callbacks) {
   el('btn-close-shop').onclick = () => closeAllModals();
   el('btn-close-save').onclick = () => closeAllModals();
   el('btn-save-now').onclick = () => { if (callbacks.onSaveGame()) renderSaveModal(); };
-  el('btn-load-now').onclick = () => { if (callbacks.onLoadGame()) renderSaveModal(); };
-  el('btn-reset-save-hud').onclick = () => { callbacks.onResetSave(); renderSaveModal(); };
+  el('btn-new-save').onclick = () => {
+    const input = el('new-save-name');
+    const id = callbacks.onCreateSaveSlot(input ? input.value : '');
+    if (id) {
+      if (input) input.value = '';
+      renderSaveModal();
+    }
+  };
+  el('btn-reset-save-hud').onclick = () => {
+    if (window.confirm('确定清空所有存档并重置当前进度吗？此操作不可撤销。')) {
+      callbacks.onResetSave();
+      renderSaveModal();
+    }
+  };
   el('btn-export-save').onclick = () => {
     const text = callbacks.onExportSave();
     if (text) {
@@ -265,8 +281,9 @@ function createInterfaceManager(callbacks) {
   el('save-file-input').onchange = (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
+    const importName = file.name.replace(/\.json$/i, '').replace(/^桥境存档[_-]?/, '') || '';
     const reader = new FileReader();
-    reader.onload = () => { if (callbacks.onImportSave(String(reader.result))) renderSaveModal(); };
+    reader.onload = () => { if (callbacks.onImportSave(String(reader.result), importName)) renderSaveModal(); };
     reader.onerror = () => showToast('读取存档文件失败', 'rgba(239,68,68,0.94)');
     reader.readAsText(file);
     e.target.value = '';
@@ -299,30 +316,95 @@ function createInterfaceManager(callbacks) {
     if (callbacks.onModalChange) callbacks.onModalChange(false);
   };
 
+  const escapeHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const safeFileName = (s) => String(s == null ? '存档' : s).replace(/[\\/:*?"<>|]/g, '_').slice(0, 40) || '存档';
+  const formatSaveTime = (iso) => {
+    if (!iso) return '尚未保存';
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? String(iso) : d.toLocaleString();
+  };
+  const downloadSaveText = (text, filename) => {
+    const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`存档文件已生成：${filename}`);
+  };
+
   const renderSaveModal = () => {
     const info = callbacks.onGetSaveInfo ? callbacks.onGetSaveInfo() : null;
     const box = el('save-modal-info');
+    const slotBox = el('save-slot-list');
     if (!box) return;
-    if (!info) { box.innerHTML = ''; return; }
-    let savedText = '尚未保存';
-    if (info.savedAt) {
-      const d = new Date(info.savedAt);
-      savedText = isNaN(d.getTime()) ? info.savedAt : d.toLocaleString();
+    if (!info) {
+      box.innerHTML = '';
+      if (slotBox) slotBox.innerHTML = '';
+      return;
     }
     const race = info.bestRaceTime ? `${Number(info.bestRaceTime).toFixed(1)} s` : '未完赛';
     const stat = (label, value, color = '#e2e8f0') => `<div style="background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.22);border-radius:10px;padding:8px 10px;"><div style="font-size:11px;color:#94a3b8;">${label}</div><div style="font-size:14px;font-weight:800;color:${color};">${value}</div></div>`;
     box.innerHTML = `
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;">
-        ${stat('上次写入本地存档', savedText)}
+        ${stat('当前存档位', info.activeSlotName ? `【${escapeHtml(info.activeSlotName)}】` : '（尚未保存）', '#34d399')}
+        ${stat('上次写入', formatSaveTime(info.savedAt))}
         ${stat('现金', `$${Number(info.cash).toLocaleString()}`, '#fbbf24')}
         ${stat('生命 / 护甲', `${Math.round(info.hp)} / ${Math.round(info.armor)}`, '#34d399')}
         ${stat('通缉星级', '★'.repeat(info.wantedStars) + '☆'.repeat(5 - info.wantedStars), '#f43f5e')}
         ${stat('武器 / 房产', `${info.ownedWeapons} 件 / ${info.ownedProperties} 处`, '#38bdf8')}
         ${stat('任务 / 竞速纪录', `${info.completedMissions}/${info.totalMissions} · ${race}`, '#c084fc')}
-        ${stat('当前位置', `X ${Number(info.pos.x).toFixed(0)} · Z ${Number(info.pos.z).toFixed(0)}`)}
-        ${stat('当前载具', info.mode)}
+        ${stat('当前位置 / 载具', `X ${Number(info.pos.x).toFixed(0)} · Z ${Number(info.pos.z).toFixed(0)} / ${escapeHtml(info.mode)}`)}
       </div>
     `;
+    if (!slotBox) return;
+    const slotData = callbacks.onGetSaveSlots ? callbacks.onGetSaveSlots() : null;
+    const slots = slotData && Array.isArray(slotData.slots) ? slotData.slots : [];
+    if (!slots.length) {
+      slotBox.innerHTML = '<div style="padding:10px 12px;border:1px dashed rgba(148,163,184,0.3);border-radius:10px;color:#94a3b8;font-size:13px;">还没有存档位，点击上方“新建存档并写入”创建第一个存档。</div>';
+      return;
+    }
+    slotBox.innerHTML = slots.map((slot) => `
+      <div class="bridge-row" style="align-items:center;${slot.isActive ? 'border-color:rgba(52,211,153,0.55);' : ''}">
+        <div>
+          <div><strong style="font-size:14px;color:${slot.isActive ? '#34d399' : '#fbbf24'};">${escapeHtml(slot.name)}</strong>${slot.isActive ? ' <span style="font-size:11px;color:#34d399;margin-left:6px;">当前 / 自动保存目标</span>' : ''}</div>
+          <div style="font-size:12px;color:#94a3b8;margin-top:3px;">更新：${formatSaveTime(slot.savedAt)} · 现金 $${Number(slot.cash).toLocaleString()}</div>
+          <div style="font-size:12px;color:#94a3b8;">位置 X ${Number(slot.x).toFixed(0)} · Z ${Number(slot.z).toFixed(0)} · 任务 ${slot.completedMissions}/${slot.totalMissions} · 生命/护甲 ${Math.round(slot.hp)}/${Math.round(slot.armor)}${slot.vehicle ? ` · 载具 ${escapeHtml(slot.vehicle)}` : ''}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-emerald btn-sm" data-save-write="${slot.id}">写入此存档</button>
+          <button class="btn btn-primary btn-sm" data-save-load="${slot.id}">读取</button>
+          <button class="btn btn-amber btn-sm" data-save-export="${slot.id}">导出</button>
+          <button class="btn btn-danger btn-sm" data-save-delete="${slot.id}">删除</button>
+        </div>
+      </div>
+    `).join('');
+    slotBox.querySelectorAll('[data-save-write]').forEach((btn) => {
+      btn.onclick = () => { if (callbacks.onSaveToSlot(btn.getAttribute('data-save-write'))) renderSaveModal(); };
+    });
+    slotBox.querySelectorAll('[data-save-load]').forEach((btn) => {
+      btn.onclick = () => { if (callbacks.onLoadSlot(btn.getAttribute('data-save-load'))) renderSaveModal(); };
+    });
+    slotBox.querySelectorAll('[data-save-export]').forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.getAttribute('data-save-export');
+        const slot = slots.find((s) => s.id === id);
+        const text = callbacks.onExportSave(id);
+        if (text) {
+          const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+          downloadSaveText(text, `桥境存档_${safeFileName(slot ? slot.name : 'slot')}_${stamp}.json`);
+        }
+      };
+    });
+    slotBox.querySelectorAll('[data-save-delete]').forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.getAttribute('data-save-delete');
+        const slot = slots.find((s) => s.id === id);
+        if (window.confirm(`确定删除存档【${slot ? slot.name : ''}】吗？此操作不可撤销。`)) {
+          if (callbacks.onDeleteSaveSlot(id)) renderSaveModal();
+        }
+      };
+    });
   };
 
   const openSaveModal = () => {
@@ -532,6 +614,8 @@ function createInterfaceManager(callbacks) {
     el('hud-speed').innerHTML = `${Math.round(state.speedKmh)} <span style="font-size:13px;color:#cbd5e1;">km/h</span>`;
     el('hud-coords').textContent = `X: ${state.coords.x.toFixed(0)} · Y: ${state.coords.y.toFixed(1)} · Z: ${state.coords.z.toFixed(0)}`;
     el('btn-quality').textContent = `画质: ${state.qualityLabel}`;
+    el('btn-auto-quality').textContent = `自动画质: ${state.autoQuality ? '开' : '关'} [O]`;
+    el('btn-auto-quality').classList.toggle('active', !!state.autoQuality);
     el('btn-stress').classList.toggle('active', state.stressActive);
     el('btn-time').textContent = `昼夜: ${state.timeLabel} [N]`;
     el('btn-mute').textContent = `音效: ${state.muted ? '关' : '开'} [U]`;

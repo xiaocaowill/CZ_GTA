@@ -4,6 +4,7 @@
 
 (async function bootBridgeGTAOffline() {
   const SAVE_KEY = 'bridge_gta_offline_v5';
+  const SAVE_SLOTS_KEY = 'bridge_gta_slots_v1';
   const SAVE_FORMAT = 'bridge-gta-save';
   const SAVE_VERSION = 2;
   const { loadOfflineAssets, AudioSynth, BridgeSpeech, MathUtilsEx, createSkyEnvMap, createProceduralTextures, createSharedMaterials } = window.BridgeEngine;
@@ -23,24 +24,22 @@
   let saveData = defaultSave();
   let loadedRuntime = null;
   let loadedFromSave = false;
-  try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && parsed.format === SAVE_FORMAT) {
-        saveData = Object.assign(defaultSave(), parsed.progress || {});
-        loadedRuntime = parsed.runtime || null;
-        loadedFromSave = true;
-      } else if (parsed && typeof parsed === 'object') {
-        saveData = Object.assign(defaultSave(), parsed); // 兼容旧版扁平存档
-        loadedFromSave = true;
-      }
+  let slotStore = loadSlotStore();
+  const initialSlot = slotStore.slots.find((s) => s.id === slotStore.activeSlotId) || slotStore.slots[0] || null;
+  if (initialSlot) {
+    slotStore.activeSlotId = initialSlot.id;
+    const parsed = normalizeSavePayload(initialSlot.data);
+    if (parsed) {
+      saveData = Object.assign(defaultSave(), parsed.progress || {});
+      loadedRuntime = parsed.runtime || null;
+      loadedFromSave = true;
     }
-  } catch (_) {}
-  const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(buildSavePayload())); } catch (_) {} };
+  }
+  const persist = () => { saveGameToStorage(false); };
 
   const audio = new AudioSynth();
   let gameStarted = false, wantedStars = 0, timeMode = 'day';
+  let autoQuality = true;
   let qualityIdx = 1; // 0: 教室极速, 1: 高清平衡 (Default!), 2: 旗舰画质
   const qualityNames = ['教室极速', '高清平衡', '旗舰画质'];
 
@@ -55,7 +54,9 @@
       saveData = defaultSave();
       loadedRuntime = null;
       loadedFromSave = false;
-      try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
+      slotStore = { version: 1, activeSlotId: null, slots: [] };
+      saveSlotStore(slotStore);
+      try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_SLOTS_KEY); } catch (_) {}
       playerHP = 100; playerArmor = 100; wantedStars = 0;
       activeMission = null; waypointBeacon.visible = false; rampage.active = false;
       playerState.raceActive = false; raceRingMesh.visible = false;
@@ -66,6 +67,7 @@
       ui.showToast('存档已重置');
     },
     onCycleQuality: () => {},
+    onToggleAutoQuality: () => {},
     onToggleStress: () => {},
     onCycleTime: () => {},
     onClearWanted: () => { wantedStars = 0; ui.showToast('已清除通缉警星'); },
@@ -76,9 +78,15 @@
     onCycleCamera: () => {},
     onSaveGame: () => false,
     onLoadGame: () => false,
+    onSaveToSlot: () => false,
+    onLoadSlot: () => false,
+    onCreateSaveSlot: () => null,
+    onDeleteSaveSlot: () => false,
+    onGetSaveSlots: () => null,
     onExportSave: () => '',
     onImportSave: () => false,
     onGetSaveInfo: () => null,
+    onSuicide: () => {},
     onTeleportPos: () => {},
     onTeleportBridge: () => {},
     onSummonVehicle: () => {},
@@ -190,14 +198,23 @@
   };
 
   let npcSys;
+  const respawnAfterDeath = (message) => {
+    playerHP = 100; playerArmor = 100; wantedStars = 0;
+    teleportToPos(0, 26, 0);
+    ui.showToast(message, 'rgba(239, 68, 68, 0.92)');
+  };
   const onPlayerHit = (dmg) => {
     if (playerArmor > 0) { const abs = Math.min(playerArmor, dmg); playerArmor -= abs; dmg -= abs; }
     playerHP -= dmg;
     if (playerHP <= 0) {
-      playerHP = 100; playerArmor = 100; wantedStars = 0;
-      teleportToPos(0, 26, 0);
-      ui.showToast('伤势过重已送回中心医院复苏！通缉已清除', 'rgba(239, 68, 68, 0.92)');
+      playerHP = 0;
+      respawnAfterDeath('伤势过重已送回中心医院复苏！通缉已清除');
     }
+  };
+  callbacks.onSuicide = () => {
+    if (!gameStarted) return;
+    playerHP = 0;
+    respawnAfterDeath('已触发自我了断，已送回中心医院复苏！通缉已清除');
   };
 
   let weaponsSys;
@@ -376,6 +393,10 @@
     ui.showToast('欢迎！按 [1] 拔出龙牙太刀 · [Q] 居合突进斩 · [J] 接取剧情任务');
   };
   callbacks.onCycleQuality = () => { applyQuality((qualityIdx + 1) % 3); ui.showToast(`画质模式：${qualityNames[qualityIdx]}`); };
+  callbacks.onToggleAutoQuality = () => {
+    autoQuality = !autoQuality;
+    ui.showToast(autoQuality ? '自动画质调节：已开启' : '自动画质调节：已关闭，当前画质将保持不变');
+  };
   callbacks.onToggleStress = () => { const n = !bridgeSys.isStressMode(); bridgeSys.setStressMode(n); };
   callbacks.onCycleTime = () => { const o = ['day', 'sunset', 'night']; setTimeMode(o[(o.indexOf(timeMode) + 1) % 3]); };
   callbacks.onCycleCamera = () => { playerState.cameraMode = playerState.cameraMode === '3P' ? '1P' : '3P'; };
@@ -460,7 +481,70 @@
   callbacks.onModalChange = (open) => { if (open && document.pointerLockElement) document.exitPointerLock(); if (open) { playerState.firing = false; playerState.aiming = false; } };
   callbacks.getPlayerPos = () => (playerState.vehicle ? playerState.vehicle.pos : playerState.pos);
 
-  // ===== 存档系统：保存 / 读取 / 写入（localStorage + JSON 文件） =====
+  // ===== 多存档系统：支持多个存档位、指定写入/读取、新建/删除、JSON 文件导入导出 =====
+  function cleanSlotName(name, fallback) {
+    const clean = String(name == null ? '' : name).replace(/[\r\n\t]/g, ' ').trim().slice(0, 30);
+    return clean || fallback;
+  }
+
+  function createSlotRecord(name, data) {
+    const now = new Date().toISOString();
+    return {
+      id: 'slot_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7),
+      name: cleanSlotName(name, '新存档'),
+      createdAt: now,
+      updatedAt: (data && data.savedAt) || now,
+      data: data || null
+    };
+  }
+
+  function saveSlotStore(store) {
+    try {
+      localStorage.setItem(SAVE_SLOTS_KEY, JSON.stringify(store));
+      return true;
+    } catch (err) {
+      console.error('写入多存档索引失败', err);
+      return false;
+    }
+  }
+
+  function loadSlotStore() {
+    try {
+      const raw = localStorage.getItem(SAVE_SLOTS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.slots)) {
+          const slots = parsed.slots.filter((s) => s && typeof s === 'object' && s.id && s.data);
+          if (!slots.some((s) => s.id === parsed.activeSlotId)) parsed.activeSlotId = slots[0] ? slots[0].id : null;
+          return { version: 1, activeSlotId: parsed.activeSlotId || null, slots };
+        }
+      }
+    } catch (err) {
+      console.error('读取多存档索引失败', err);
+    }
+    // 首次升级时把原来的单存档迁移为“存档 1”
+    try {
+      const legacyRaw = localStorage.getItem(SAVE_KEY);
+      if (legacyRaw) {
+        const payload = normalizeSavePayload(JSON.parse(legacyRaw));
+        if (payload) {
+          const slot = createSlotRecord('存档 1', payload);
+          if (payload.savedAt) slot.createdAt = payload.savedAt;
+          const store = { version: 1, activeSlotId: slot.id, slots: [slot] };
+          saveSlotStore(store);
+          return store;
+        }
+      }
+    } catch (err) {
+      console.error('迁移旧存档失败', err);
+    }
+    return { version: 1, activeSlotId: null, slots: [] };
+  }
+
+  function mirrorLegacySave(payload) {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(payload)); } catch (_) {}
+  }
+
   function normalizeSavePayload(raw) {
     if (!raw || typeof raw !== 'object') return null;
     if (raw.format === SAVE_FORMAT) {
@@ -496,7 +580,7 @@
           onGround: playerState.onGround,
           parachuteOpen: playerState.parachuteOpen
         },
-        hp: playerHP, armor: playerArmor, wantedStars, timeMode, qualityIdx,
+        hp: playerHP, armor: playerArmor, wantedStars, timeMode, qualityIdx, autoQuality,
         vehicleType: playerState.vehicle ? playerState.vehicle.type : null,
         vehicleYaw: playerState.vehicle ? playerState.vehicle.yaw : null,
         activeMission: activeMission ? {
@@ -545,6 +629,7 @@
     if (Number.isFinite(Number(rt.wantedStars))) wantedStars = Math.max(0, Math.min(5, Math.round(Number(rt.wantedStars))));
     if (rt.timeMode && ['day', 'sunset', 'night'].includes(rt.timeMode)) setTimeMode(rt.timeMode);
     if (Number.isInteger(rt.qualityIdx) && rt.qualityIdx >= 0 && rt.qualityIdx <= 2) applyQuality(rt.qualityIdx);
+    if (typeof rt.autoQuality === 'boolean') autoQuality = rt.autoQuality;
     if (rt.activeMission && rt.activeMission.id) {
       const m = STORY_MISSIONS.find((x) => x.id === rt.activeMission.id);
       if (m) {
@@ -571,15 +656,31 @@
     }
   }
 
-  // 保存：把当前完整状态写入浏览器本地存储
+  function writeCurrentToSlot(slot, showToast = true) {
+    const payload = buildSavePayload();
+    slot.data = payload;
+    slot.updatedAt = payload.savedAt;
+    if (!slot.createdAt) slot.createdAt = payload.savedAt;
+    slotStore.activeSlotId = slot.id;
+    saveSlotStore(slotStore);
+    mirrorLegacySave(payload);
+    if (showToast) {
+      ui.showToast(`已写入存档【${slot.name}】 · 现金 $${saveData.cash.toLocaleString()} · ${new Date(payload.savedAt).toLocaleTimeString()}`);
+    }
+    return payload;
+  }
+
+  // 保存：把当前完整进度写入当前存档位（没有存档位时自动创建“存档 1”）
   function saveGameToStorage(showToast = true) {
     try {
-      const payload = buildSavePayload();
-      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
-      if (showToast) {
-        ui.showToast(`已保存存档 · 现金 $${saveData.cash.toLocaleString()} · ${new Date(payload.savedAt).toLocaleTimeString()}`);
+      let slot = slotStore.slots.find((s) => s.id === slotStore.activeSlotId);
+      if (!slot && slotStore.slots.length > 0) slot = slotStore.slots[0];
+      if (!slot) {
+        slot = createSlotRecord('存档 1', null);
+        slotStore.slots.push(slot);
+        slotStore.activeSlotId = slot.id;
       }
-      return payload;
+      return writeCurrentToSlot(slot, showToast);
     } catch (err) {
       console.error(err);
       if (showToast) ui.showToast('保存失败：浏览器本地存储不可用', 'rgba(239,68,68,0.94)');
@@ -587,19 +688,54 @@
     }
   }
 
-  // 读取：从浏览器本地存储恢复进度与玩家状态
-  function loadGameFromStorage(showToast = true) {
+  function saveGameToSlot(slotId, showToast = true) {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) {
-        if (showToast) ui.showToast('没有可读取的存档', 'rgba(245,158,11,0.94)');
+      const slot = slotStore.slots.find((s) => s.id === slotId);
+      if (!slot) {
+        if (showToast) ui.showToast('未找到目标存档', 'rgba(245,158,11,0.94)');
         return false;
       }
-      const payload = normalizeSavePayload(JSON.parse(raw));
+      writeCurrentToSlot(slot, showToast);
+      return true;
+    } catch (err) {
+      console.error(err);
+      if (showToast) ui.showToast('保存失败：浏览器本地存储不可用', 'rgba(239,68,68,0.94)');
+      return false;
+    }
+  }
+
+  function createSaveSlot(name) {
+    try {
+      const payload = buildSavePayload();
+      const slot = createSlotRecord(cleanSlotName(name, `存档 ${slotStore.slots.length + 1}`), payload);
+      slotStore.slots.push(slot);
+      slotStore.activeSlotId = slot.id;
+      saveSlotStore(slotStore);
+      mirrorLegacySave(payload);
+      ui.showToast(`已新建存档【${slot.name}】并写入当前进度`);
+      return slot.id;
+    } catch (err) {
+      console.error(err);
+      ui.showToast('新建存档失败：' + err.message, 'rgba(239,68,68,0.94)');
+      return null;
+    }
+  }
+
+  function loadSaveSlot(slotId, showToast = true) {
+    try {
+      const slot = slotStore.slots.find((s) => s.id === slotId);
+      if (!slot) {
+        if (showToast) ui.showToast('未找到该存档', 'rgba(245,158,11,0.94)');
+        return false;
+      }
+      const payload = normalizeSavePayload(slot.data);
       if (!payload) throw new Error('存档格式无效');
       applyProgress(payload.progress);
       applyRuntime(payload.runtime);
-      if (showToast) ui.showToast(`已读取存档 · 现金 $${saveData.cash.toLocaleString()}`);
+      slotStore.activeSlotId = slot.id;
+      saveSlotStore(slotStore);
+      mirrorLegacySave(payload);
+      if (showToast) ui.showToast(`已读取存档【${slot.name}】 · 现金 $${saveData.cash.toLocaleString()}`);
       return true;
     } catch (err) {
       console.error(err);
@@ -608,15 +744,47 @@
     }
   }
 
-  // 读取外部文件：解析 .json 存档内容、应用到游戏并写回本地存储
-  function importSaveText(text) {
+  function loadGameFromStorage(showToast = true) {
+    const slot = slotStore.slots.find((s) => s.id === slotStore.activeSlotId) || slotStore.slots[0] || null;
+    if (!slot) {
+      if (showToast) ui.showToast('没有可读取的存档', 'rgba(245,158,11,0.94)');
+      return false;
+    }
+    return loadSaveSlot(slot.id, showToast);
+  }
+
+  function deleteSaveSlot(slotId) {
+    const idx = slotStore.slots.findIndex((s) => s.id === slotId);
+    if (idx < 0) return false;
+    const removed = slotStore.slots.splice(idx, 1)[0];
+    let switchedTo = null;
+    if (slotStore.activeSlotId === slotId) {
+      slotStore.activeSlotId = slotStore.slots[0] ? slotStore.slots[0].id : null;
+      if (!slotStore.activeSlotId) {
+        try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
+      } else {
+        switchedTo = slotStore.slots[0].name;
+      }
+    }
+    saveSlotStore(slotStore);
+    ui.showToast(`已删除存档【${removed.name}】${switchedTo ? `，自动保存目标切换为【${switchedTo}】` : ''}`);
+    return true;
+  }
+
+  // 读取外部文件：解析 .json 存档内容，作为新存档导入并立即读取
+  function importSaveText(text, name) {
     try {
       const payload = normalizeSavePayload(JSON.parse(String(text).replace(/^\uFEFF/, '')));
       if (!payload) throw new Error('不是有效的桥境存档文件');
+      const slot = createSlotRecord(cleanSlotName(name, `导入存档 ${slotStore.slots.length + 1}`), payload);
+      slot.createdAt = payload.savedAt || slot.createdAt;
+      slotStore.slots.push(slot);
+      slotStore.activeSlotId = slot.id;
+      saveSlotStore(slotStore);
       applyProgress(payload.progress);
       applyRuntime(payload.runtime);
-      saveGameToStorage(false);
-      ui.showToast(`已读取并写入存档文件 · 现金 $${saveData.cash.toLocaleString()}`);
+      mirrorLegacySave(payload);
+      ui.showToast(`已导入并读取存档【${slot.name}】 · 现金 $${saveData.cash.toLocaleString()}`);
       return true;
     } catch (err) {
       console.error(err);
@@ -625,18 +793,50 @@
     }
   }
 
+  function exportSaveText(slotId) {
+    if (slotId) {
+      const slot = slotStore.slots.find((s) => s.id === slotId);
+      if (!slot) return '';
+      const payload = normalizeSavePayload(slot.data);
+      return payload ? JSON.stringify(payload, null, 2) : '';
+    }
+    return JSON.stringify(buildSavePayload(), null, 2);
+  }
+
+  function getSaveSlots() {
+    return {
+      activeSlotId: slotStore.activeSlotId,
+      slots: slotStore.slots.map((slot) => {
+        const parsed = normalizeSavePayload(slot.data) || {};
+        const prog = parsed.progress || {};
+        const rt = parsed.runtime || {};
+        const pl = rt.player || {};
+        return {
+          id: slot.id,
+          name: slot.name,
+          isActive: slot.id === slotStore.activeSlotId,
+          savedAt: parsed.savedAt || slot.updatedAt || slot.createdAt || null,
+          cash: typeof prog.cash === 'number' ? prog.cash : 35000,
+          completedMissions: prog.completedMissions ? Object.keys(prog.completedMissions).filter((k) => prog.completedMissions[k]).length : 0,
+          totalMissions: STORY_MISSIONS.length,
+          hp: Number.isFinite(Number(rt.hp)) ? Number(rt.hp) : 100,
+          armor: Number.isFinite(Number(rt.armor)) ? Number(rt.armor) : 100,
+          x: Number.isFinite(Number(pl.x)) ? Number(pl.x) : 0,
+          z: Number.isFinite(Number(pl.z)) ? Number(pl.z) : 26,
+          vehicle: rt.vehicleType || null
+        };
+      })
+    };
+  }
+
   function getSaveInfo() {
-    let savedAt = null, hasSave = false;
-    try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (raw) {
-        const parsed = normalizeSavePayload(JSON.parse(raw));
-        if (parsed) { hasSave = true; savedAt = parsed.savedAt; }
-      }
-    } catch (_) {}
+    const active = slotStore.slots.find((s) => s.id === slotStore.activeSlotId) || slotStore.slots[0] || null;
+    let savedAt = active ? (active.data && active.data.savedAt) || active.updatedAt || null : null;
     const pos = playerState.vehicle ? playerState.vehicle.pos : playerState.pos;
     return {
-      hasSave, savedAt,
+      hasSave: !!active, savedAt,
+      activeSlotName: active ? active.name : null,
+      slotCount: slotStore.slots.length,
       cash: saveData.cash, kills: killCount,
       hp: playerHP, armor: playerArmor, wantedStars,
       ownedProperties: PROPERTIES_DATA.filter((p) => saveData.ownedProperties[p.id]).length,
@@ -651,14 +851,20 @@
 
   callbacks.onSaveGame = () => !!saveGameToStorage(true);
   callbacks.onLoadGame = () => loadGameFromStorage(true);
-  callbacks.onExportSave = () => JSON.stringify(buildSavePayload(), null, 2);
-  callbacks.onImportSave = (text) => importSaveText(text);
+  callbacks.onSaveToSlot = (slotId) => saveGameToSlot(slotId, true);
+  callbacks.onLoadSlot = (slotId) => loadSaveSlot(slotId, true);
+  callbacks.onCreateSaveSlot = (name) => createSaveSlot(name);
+  callbacks.onDeleteSaveSlot = (slotId) => deleteSaveSlot(slotId);
+  callbacks.onGetSaveSlots = () => getSaveSlots();
+  callbacks.onExportSave = (slotId) => exportSaveText(slotId);
+  callbacks.onImportSave = (text, name) => importSaveText(text, name);
   callbacks.onGetSaveInfo = () => getSaveInfo();
 
   // 启动时自动恢复上次保存的运行时状态（旧版存档无 runtime 时保持默认出生点）
   if (loadedRuntime) applyRuntime(loadedRuntime);
 
-  ui.enableStartButtons(loadedFromSave ? `已读取存档 · 现金 $${saveData.cash.toLocaleString()}` : null);
+  const bootSlot = slotStore.slots.find((s) => s.id === slotStore.activeSlotId) || null;
+  ui.enableStartButtons(loadedFromSave ? `已读取存档${bootSlot ? '【' + bootSlot.name + '】' : ''} · 现金 $${saveData.cash.toLocaleString()}` : null);
   ui.setLoadProgress('全离线 3D 资源加载完毕！点击立即畅玩', 100);
 
   // Input Listeners
@@ -708,6 +914,8 @@
     else if (k === 'KeyN') callbacks.onCycleTime();
     else if (k === 'KeyP') callbacks.onClearWanted();
     else if (k === 'KeyU') callbacks.onToggleMute();
+    else if (k === 'KeyO') callbacks.onToggleAutoQuality();
+    else if (k === 'KeyR' && !e.repeat) callbacks.onSuicide();
     else if (k === 'KeyH') audio.playHorn(playerState.vehicle && playerState.vehicle.type === 'heavy_truck');
     else if (k === 'KeyF') {
       if (playerState.vehicle) exitVehicle();
@@ -722,22 +930,19 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden && gameStarted) persist(); });
 
   // Main 60 FPS Loop
-  let lastTime = performance.now(), fpsCounter = 0, fpsTimer = 0, displayFps = 60, lowFpsTicks = 0, autoSaveTimer = 0;
+  let lastTime = performance.now(), fpsCounter = 0, fpsTimer = 0, displayFps = 60, lowFpsTicks = 0, lastAutoSaveAt = performance.now();
   const aimDirTmp = new THREE.Vector3();
 
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now; elapsedTime += dt;
-    if (gameStarted) {
-      autoSaveTimer += dt;
-      if (autoSaveTimer >= 20) { autoSaveTimer = 0; persist(); }
-    }
+    if (gameStarted && now - lastAutoSaveAt >= 20000) { lastAutoSaveAt = now; persist(); }
 
     fpsCounter++; fpsTimer += dt;
     if (fpsTimer >= 0.5) {
       displayFps = Math.round(fpsCounter / fpsTimer); fpsCounter = 0; fpsTimer = 0;
-      if (gameStarted && qualityIdx > 0 && displayFps < 28) {
+      if (gameStarted && autoQuality && qualityIdx > 0 && displayFps < 28) {
         lowFpsTicks++;
         if (lowFpsTicks >= 6) { applyQuality(0); ui.showToast('检测到帧率偏低，已自动切换【教室极速】模式提升流畅度'); }
       } else lowFpsTicks = 0;
@@ -958,7 +1163,7 @@
       isSniperScoped, showCrosshair: !playerState.vehicle && (playerState.cameraMode === '1P' || playerState.aiming),
       fps: displayFps, locationTitle: locT, locationSub: locS,
       modeLabel: playerState.vehicle ? `${playerState.vehicle.name} (${playerState.cameraMode})` : (playerState.parachuteOpen ? '高空跳伞' : `步行模式 (${playerState.cameraMode})`),
-      speedKmh, coords: refPos, promptText, qualityLabel: qualityNames[qualityIdx],
+      speedKmh, coords: refPos, promptText, qualityLabel: qualityNames[qualityIdx], autoQuality,
       stressActive: bridgeSys.isStressMode(), timeLabel: { day: '白昼', sunset: '黄昏', night: '夜景' }[timeMode],
       muted: audio.muted, missionHud, raceHud,
       playerPos: refPos, playerYaw: playerState.yaw, vehicles: vehMgr.drivableVehicles, timeNow: elapsedTime
@@ -977,6 +1182,7 @@
         ownedProperties: Object.keys(saveData.ownedProperties).filter((k) => saveData.ownedProperties[k]),
         inVehicle: playerState.vehicle ? playerState.vehicle.name : null,
         stressMode: bridgeSys.isStressMode(), tourActive: tourState.active,
+        qualityIdx, autoQuality,
         basculeOpenFraction: WorldState.basculeOpenFraction,
         activeMissionId: activeMission ? activeMission.mission.id : null,
         loadedModels: ['soldier', 'michelle', 'ferrari'],
@@ -993,8 +1199,16 @@
     openCodex: () => ui.openCodexModal(),
     saveGame: () => callbacks.onSaveGame(),
     loadGame: () => callbacks.onLoadGame(),
-    exportSave: () => callbacks.onExportSave(),
-    importSave: (text) => callbacks.onImportSave(text),
-    getSaveInfo: () => callbacks.onGetSaveInfo()
+    saveToSlot: (slotId) => callbacks.onSaveToSlot(slotId),
+    loadSlot: (slotId) => callbacks.onLoadSlot(slotId),
+    createSaveSlot: (name) => callbacks.onCreateSaveSlot(name),
+    deleteSaveSlot: (slotId) => callbacks.onDeleteSaveSlot(slotId),
+    getSaveSlots: () => callbacks.onGetSaveSlots(),
+    exportSave: (slotId) => callbacks.onExportSave(slotId),
+    importSave: (text, name) => callbacks.onImportSave(text, name),
+    getSaveInfo: () => callbacks.onGetSaveInfo(),
+    suicide: () => callbacks.onSuicide(),
+    setQuality: (idx) => { if (Number.isInteger(idx) && idx >= 0 && idx <= 2) applyQuality(idx); },
+    setAutoQuality: (on) => { autoQuality = !!on; }
   };
 })();
