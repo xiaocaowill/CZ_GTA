@@ -4,6 +4,8 @@
 
 (async function bootBridgeGTAOffline() {
   const SAVE_KEY = 'bridge_gta_offline_v5';
+  const SAVE_FORMAT = 'bridge-gta-save';
+  const SAVE_VERSION = 2;
   const { loadOfflineAssets, AudioSynth, BridgeSpeech, MathUtilsEx, createSkyEnvMap, createProceduralTextures, createSharedMaterials } = window.BridgeEngine;
   const { BRIDGE_DEFS, WorldSurface, WorldState, LAND_Y } = window.BridgeTopology;
   const { BRIDGE_LORE, STORY_MISSIONS, PROPERTIES_DATA, WEAPONS_DATA, OUTFITS_DATA, RACE_GATES } = window.BridgeLore;
@@ -19,11 +21,23 @@
   });
 
   let saveData = defaultSave();
+  let loadedRuntime = null;
+  let loadedFromSave = false;
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    if (raw) saveData = Object.assign(defaultSave(), JSON.parse(raw));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.format === SAVE_FORMAT) {
+        saveData = Object.assign(defaultSave(), parsed.progress || {});
+        loadedRuntime = parsed.runtime || null;
+        loadedFromSave = true;
+      } else if (parsed && typeof parsed === 'object') {
+        saveData = Object.assign(defaultSave(), parsed); // 兼容旧版扁平存档
+        loadedFromSave = true;
+      }
+    }
   } catch (_) {}
-  const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(saveData)); } catch (_) {} };
+  const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(buildSavePayload())); } catch (_) {} };
 
   const audio = new AudioSynth();
   let gameStarted = false, wantedStars = 0, timeMode = 'day';
@@ -37,7 +51,20 @@
 
   const callbacks = {
     onStart: () => {},
-    onResetSave: () => { saveData = defaultSave(); persist(); ui.enableStartButtons(null); ui.showToast('存档已重置'); },
+    onResetSave: () => {
+      saveData = defaultSave();
+      loadedRuntime = null;
+      loadedFromSave = false;
+      try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
+      playerHP = 100; playerArmor = 100; wantedStars = 0;
+      activeMission = null; waypointBeacon.visible = false; rampage.active = false;
+      playerState.raceActive = false; raceRingMesh.visible = false;
+      teleportToPos(0, 26, 0);
+      applyProgress(saveData);
+      setTimeMode('day');
+      ui.enableStartButtons(null);
+      ui.showToast('存档已重置');
+    },
     onCycleQuality: () => {},
     onToggleStress: () => {},
     onCycleTime: () => {},
@@ -47,6 +74,11 @@
       ui.showToast(m ? '已静音' : '音效已开启');
     },
     onCycleCamera: () => {},
+    onSaveGame: () => false,
+    onLoadGame: () => false,
+    onExportSave: () => '',
+    onImportSave: () => false,
+    onGetSaveInfo: () => null,
     onTeleportPos: () => {},
     onTeleportBridge: () => {},
     onSummonVehicle: () => {},
@@ -428,7 +460,205 @@
   callbacks.onModalChange = (open) => { if (open && document.pointerLockElement) document.exitPointerLock(); if (open) { playerState.firing = false; playerState.aiming = false; } };
   callbacks.getPlayerPos = () => (playerState.vehicle ? playerState.vehicle.pos : playerState.pos);
 
-  ui.enableStartButtons(saveData.cash !== 35000 ? `存档现金 $${saveData.cash.toLocaleString()}` : null);
+  // ===== 存档系统：保存 / 读取 / 写入（localStorage + JSON 文件） =====
+  function normalizeSavePayload(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    if (raw.format === SAVE_FORMAT) {
+      return {
+        format: SAVE_FORMAT,
+        version: SAVE_VERSION,
+        savedAt: raw.savedAt || null,
+        progress: raw.progress && typeof raw.progress === 'object' ? raw.progress : defaultSave(),
+        runtime: raw.runtime && typeof raw.runtime === 'object' ? raw.runtime : null
+      };
+    }
+    // 兼容旧版平面格式存档（只有进度数据，没有玩家位置）
+    if (typeof raw.cash === 'number' || raw.ownedWeapons || raw.completedMissions) {
+      return { format: SAVE_FORMAT, version: 1, savedAt: null, progress: raw, runtime: null };
+    }
+    return null;
+  }
+
+  // 生成完整存档：进度 + 当前运行时状态（位置、血量、护甲、通缉、时间、载具、任务）
+  function buildSavePayload() {
+    const pos = playerState.vehicle ? playerState.vehicle.pos : playerState.pos;
+    return {
+      format: SAVE_FORMAT,
+      version: SAVE_VERSION,
+      game: '桥境 · 桥梁工程开放世界',
+      savedAt: new Date().toISOString(),
+      progress: JSON.parse(JSON.stringify(saveData)),
+      runtime: {
+        player: {
+          x: pos.x, y: pos.y, z: pos.z,
+          yaw: playerState.yaw, pitch: playerState.pitch,
+          cameraMode: playerState.cameraMode,
+          onGround: playerState.onGround,
+          parachuteOpen: playerState.parachuteOpen
+        },
+        hp: playerHP, armor: playerArmor, wantedStars, timeMode, qualityIdx,
+        vehicleType: playerState.vehicle ? playerState.vehicle.type : null,
+        vehicleYaw: playerState.vehicle ? playerState.vehicle.yaw : null,
+        activeMission: activeMission ? {
+          id: activeMission.mission.id,
+          stageIdx: activeMission.stageIdx,
+          timer: activeMission.timer,
+          progressKills: activeMission.progressKills
+        } : null
+      }
+    };
+  }
+
+  function applyProgress(progress) {
+    const p = progress && typeof progress === 'object' ? progress : {};
+    saveData = defaultSave();
+    if (Number.isFinite(Number(p.cash))) saveData.cash = Number(p.cash);
+    saveData.ownedProperties = Object.assign({}, p.ownedProperties || {});
+    saveData.ownedWeapons = Object.assign({ katana: true, pistol: true }, p.ownedWeapons || {});
+    saveData.activeWeaponId = typeof p.activeWeaponId === 'string' ? p.activeWeaponId : saveData.activeWeaponId;
+    saveData.outfitId = typeof p.outfitId === 'string' ? p.outfitId : saveData.outfitId;
+    saveData.completedMissions = Object.assign({}, p.completedMissions || {});
+    saveData.bestRaceTime = (p.bestRaceTime !== null && p.bestRaceTime !== undefined && Number.isFinite(Number(p.bestRaceTime)))
+      ? Number(p.bestRaceTime) : null;
+    if (!saveData.ownedWeapons[saveData.activeWeaponId]) saveData.activeWeaponId = 'katana';
+    const outfit = OUTFITS_DATA.find((o) => o.id === saveData.outfitId) || OUTFITS_DATA[0];
+    saveData.outfitId = outfit.id;
+    playerRig.applyOutfit(outfit);
+    fpRig.setSleeveColor(outfit.tint);
+    syncWeaponModels();
+    for (const prop of PROPERTIES_DATA) interiors.updatePropertySign(prop.id, !!saveData.ownedProperties[prop.id]);
+  }
+
+  function applyRuntime(rt) {
+    if (!rt || typeof rt !== 'object') return;
+    const pl = rt.player || {};
+    const px = Number(pl.x), py = Number(pl.y), pz = Number(pl.z);
+    if (Number.isFinite(px) && Number.isFinite(pz)) {
+      teleportToPos(px, pz, Number.isFinite(Number(pl.yaw)) ? Number(pl.yaw) : 0, Number.isFinite(py) ? py : null);
+      if (Number.isFinite(Number(pl.pitch))) playerState.pitch = Number(pl.pitch);
+      if (pl.cameraMode === '1P' || pl.cameraMode === '3P') playerState.cameraMode = pl.cameraMode;
+      if (typeof pl.onGround === 'boolean') playerState.onGround = pl.onGround;
+      if (typeof pl.parachuteOpen === 'boolean') playerState.parachuteOpen = pl.parachuteOpen;
+    }
+    if (Number.isFinite(Number(rt.hp))) playerHP = Math.max(1, Math.min(100, Number(rt.hp)));
+    if (Number.isFinite(Number(rt.armor))) playerArmor = Math.max(0, Math.min(100, Number(rt.armor)));
+    if (Number.isFinite(Number(rt.wantedStars))) wantedStars = Math.max(0, Math.min(5, Math.round(Number(rt.wantedStars))));
+    if (rt.timeMode && ['day', 'sunset', 'night'].includes(rt.timeMode)) setTimeMode(rt.timeMode);
+    if (Number.isInteger(rt.qualityIdx) && rt.qualityIdx >= 0 && rt.qualityIdx <= 2) applyQuality(rt.qualityIdx);
+    if (rt.activeMission && rt.activeMission.id) {
+      const m = STORY_MISSIONS.find((x) => x.id === rt.activeMission.id);
+      if (m) {
+        activeMission = {
+          mission: m,
+          stageIdx: Math.max(0, Math.min(m.stages.length - 1, Math.floor(Number(rt.activeMission.stageIdx) || 0))),
+          timer: Math.max(0, Number(rt.activeMission.timer) || 0),
+          progressKills: Math.max(0, Number(rt.activeMission.progressKills) || 0)
+        };
+      }
+    } else {
+      activeMission = null;
+      waypointBeacon.visible = false;
+    }
+    if (rt.vehicleType) {
+      const candidates = vehMgr.drivableVehicles.filter((v) => v.type === rt.vehicleType);
+      const v = candidates.find((x) => !x.driver || x.driver === 'player') || candidates[0];
+      if (v) {
+        if (Number.isFinite(px) && Number.isFinite(pz)) v.pos.set(px, Number.isFinite(py) ? py : v.pos.y, pz);
+        if (Number.isFinite(Number(rt.vehicleYaw))) v.yaw = Number(rt.vehicleYaw);
+        v.speed = 0;
+        enterVehicle(v);
+      }
+    }
+  }
+
+  // 保存：把当前完整状态写入浏览器本地存储
+  function saveGameToStorage(showToast = true) {
+    try {
+      const payload = buildSavePayload();
+      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+      if (showToast) {
+        ui.showToast(`已保存存档 · 现金 $${saveData.cash.toLocaleString()} · ${new Date(payload.savedAt).toLocaleTimeString()}`);
+      }
+      return payload;
+    } catch (err) {
+      console.error(err);
+      if (showToast) ui.showToast('保存失败：浏览器本地存储不可用', 'rgba(239,68,68,0.94)');
+      return null;
+    }
+  }
+
+  // 读取：从浏览器本地存储恢复进度与玩家状态
+  function loadGameFromStorage(showToast = true) {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) {
+        if (showToast) ui.showToast('没有可读取的存档', 'rgba(245,158,11,0.94)');
+        return false;
+      }
+      const payload = normalizeSavePayload(JSON.parse(raw));
+      if (!payload) throw new Error('存档格式无效');
+      applyProgress(payload.progress);
+      applyRuntime(payload.runtime);
+      if (showToast) ui.showToast(`已读取存档 · 现金 $${saveData.cash.toLocaleString()}`);
+      return true;
+    } catch (err) {
+      console.error(err);
+      if (showToast) ui.showToast('读取存档失败：' + err.message, 'rgba(239,68,68,0.94)');
+      return false;
+    }
+  }
+
+  // 读取外部文件：解析 .json 存档内容、应用到游戏并写回本地存储
+  function importSaveText(text) {
+    try {
+      const payload = normalizeSavePayload(JSON.parse(String(text).replace(/^\uFEFF/, '')));
+      if (!payload) throw new Error('不是有效的桥境存档文件');
+      applyProgress(payload.progress);
+      applyRuntime(payload.runtime);
+      saveGameToStorage(false);
+      ui.showToast(`已读取并写入存档文件 · 现金 $${saveData.cash.toLocaleString()}`);
+      return true;
+    } catch (err) {
+      console.error(err);
+      ui.showToast('读取存档文件失败：' + err.message, 'rgba(239,68,68,0.94)');
+      return false;
+    }
+  }
+
+  function getSaveInfo() {
+    let savedAt = null, hasSave = false;
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (raw) {
+        const parsed = normalizeSavePayload(JSON.parse(raw));
+        if (parsed) { hasSave = true; savedAt = parsed.savedAt; }
+      }
+    } catch (_) {}
+    const pos = playerState.vehicle ? playerState.vehicle.pos : playerState.pos;
+    return {
+      hasSave, savedAt,
+      cash: saveData.cash, kills: killCount,
+      hp: playerHP, armor: playerArmor, wantedStars,
+      ownedProperties: PROPERTIES_DATA.filter((p) => saveData.ownedProperties[p.id]).length,
+      ownedWeapons: WEAPONS_DATA.filter((w) => saveData.ownedWeapons[w.id]).length,
+      completedMissions: STORY_MISSIONS.filter((m) => saveData.completedMissions[m.id]).length,
+      totalMissions: STORY_MISSIONS.length,
+      bestRaceTime: saveData.bestRaceTime,
+      pos: { x: pos.x, y: pos.y, z: pos.z },
+      mode: playerState.vehicle ? playerState.vehicle.name : '步行'
+    };
+  }
+
+  callbacks.onSaveGame = () => !!saveGameToStorage(true);
+  callbacks.onLoadGame = () => loadGameFromStorage(true);
+  callbacks.onExportSave = () => JSON.stringify(buildSavePayload(), null, 2);
+  callbacks.onImportSave = (text) => importSaveText(text);
+  callbacks.onGetSaveInfo = () => getSaveInfo();
+
+  // 启动时自动恢复上次保存的运行时状态（旧版存档无 runtime 时保持默认出生点）
+  if (loadedRuntime) applyRuntime(loadedRuntime);
+
+  ui.enableStartButtons(loadedFromSave ? `已读取存档 · 现金 $${saveData.cash.toLocaleString()}` : null);
   ui.setLoadProgress('全离线 3D 资源加载完毕！点击立即畅玩', 100);
 
   // Input Listeners
@@ -471,6 +701,7 @@
     else if (k === 'KeyV') callbacks.onCycleCamera();
     else if (k === 'KeyX') callbacks.onToggleStress();
     else if (k === 'KeyJ') ui.openMissionsModal();
+    else if (k === 'KeyK') ui.openSaveModal();
     else if (k === 'KeyM') ui.openMapModal();
     else if (k === 'KeyB') ui.openCodexModal();
     else if (k === 'KeyG') ui.openModesModal();
@@ -487,15 +718,21 @@
     }
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+  window.addEventListener('beforeunload', () => { if (gameStarted) persist(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && gameStarted) persist(); });
 
   // Main 60 FPS Loop
-  let lastTime = performance.now(), fpsCounter = 0, fpsTimer = 0, displayFps = 60, lowFpsTicks = 0;
+  let lastTime = performance.now(), fpsCounter = 0, fpsTimer = 0, displayFps = 60, lowFpsTicks = 0, autoSaveTimer = 0;
   const aimDirTmp = new THREE.Vector3();
 
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now; elapsedTime += dt;
+    if (gameStarted) {
+      autoSaveTimer += dt;
+      if (autoSaveTimer >= 20) { autoSaveTimer = 0; persist(); }
+    }
 
     fpsCounter++; fpsTimer += dt;
     if (fpsTimer >= 0.5) {
@@ -753,6 +990,11 @@
     slashNearNPCs: () => weaponsSys.performKatanaSlash(playerState.pos, playerState.yaw, true, elapsedTime + 5),
     startMission: (id) => callbacks.onStartMission(id),
     enterVehicleByType: (t) => callbacks.onEnterVehicleType(t),
-    openCodex: () => ui.openCodexModal()
+    openCodex: () => ui.openCodexModal(),
+    saveGame: () => callbacks.onSaveGame(),
+    loadGame: () => callbacks.onLoadGame(),
+    exportSave: () => callbacks.onExportSave(),
+    importSave: (text) => callbacks.onImportSave(text),
+    getSaveInfo: () => callbacks.onGetSaveInfo()
   };
 })();

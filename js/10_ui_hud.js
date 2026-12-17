@@ -33,7 +33,7 @@ function createInterfaceManager(callbacks) {
         <div style="margin-top:12px;font-size:12px;color:#64748b;line-height:1.6;">
           操作：<kbd>WASD</kbd> 移动/驾驶 · <kbd>Shift</kbd> 冲刺/氮气 · <kbd>Space</kbd> 跳/开伞/直升机上升 ·
           <kbd>左键</kbd> 挥刀/开火/机炮 · <kbd>Q</kbd> 太刀居合突进斩 · <kbd>右键</kbd> 瞄准/8x狙击/导弹 ·
-          <kbd>1-7</kbd> 切武器 · <kbd>F</kbd> 上下车/开飞机 · <kbd>E</kbd> 进屋/买房/导览 · <kbd>J</kbd> 剧情任务 · <kbd>B</kbd> 桥梁导览 · <kbd>M</kbd> 全图传送
+          <kbd>1-7</kbd> 切武器 · <kbd>F</kbd> 上下车/开飞机 · <kbd>E</kbd> 进屋/买房/导览 · <kbd>J</kbd> 剧情任务 · <kbd>B</kbd> 桥梁导览 · <kbd>M</kbd> 全图传送 · <kbd>K</kbd> 存档管理
         </div>
       </div>
     </div>
@@ -91,6 +91,7 @@ function createInterfaceManager(callbacks) {
           <button id="btn-open-modes" class="btn btn-emerald btn-sm interactive">玩法大厅 [G]</button>
           <button id="btn-open-map" class="btn btn-primary btn-sm interactive">全图传送 [M]</button>
           <button id="btn-open-codex" class="btn btn-amber btn-sm interactive">桥梁导览 [B]</button>
+          <button id="btn-open-save" class="btn btn-amber btn-sm interactive">存档 [K]</button>
           <button id="btn-cam-cycle" class="btn btn-sm interactive">视角: 3P [V]</button>
         </div>
       </div>
@@ -196,6 +197,29 @@ function createInterfaceManager(callbacks) {
         <div id="shop-body"></div>
       </div>
     </div>
+
+    <div id="modal-save" class="modal-backdrop hidden">
+      <div class="modal-box" style="width:min(640px,95vw);">
+        <div class="modal-header">
+          <div class="modal-title">存档管理 · 保存 / 读取 / 写入存档 [K]</div>
+          <button id="btn-close-save" class="btn btn-sm">关闭 [ESC]</button>
+        </div>
+        <div id="save-modal-info" style="margin-bottom:12px;"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btn-save-now" class="btn btn-emerald btn-sm">保存当前进度</button>
+          <button id="btn-load-now" class="btn btn-primary btn-sm">读取最近存档</button>
+          <button id="btn-export-save" class="btn btn-amber btn-sm">写入存档文件 (.json)</button>
+          <button id="btn-import-save" class="btn btn-purple btn-sm">读取存档文件</button>
+          <button id="btn-reset-save-hud" class="btn btn-danger btn-sm">重置存档</button>
+          <input id="save-file-input" type="file" accept=".json,application/json" class="hidden" />
+        </div>
+        <p style="margin:12px 0 0;font-size:12px;color:#94a3b8;line-height:1.6;">
+          说明：保存会把当前进度写入浏览器本地存储（localStorage），游戏也会每 20 秒自动保存，并在关闭/切出页面时写入；
+          读取会恢复现金、武器、房产、任务、玩家位置、血量护甲、通缉星级、昼夜与载具状态；
+          “写入存档文件”会下载 .json 备份文件，可通过“读取存档文件”导入到其他电脑或浏览器。
+        </p>
+      </div>
+    </div>
   `;
 
   el('btn-start-free').onclick = () => callbacks.onStart();
@@ -209,6 +233,7 @@ function createInterfaceManager(callbacks) {
   el('btn-open-modes').onclick = () => openModesModal();
   el('btn-open-map').onclick = () => openMapModal();
   el('btn-open-codex').onclick = () => openCodexModal();
+  el('btn-open-save').onclick = () => openSaveModal();
   el('btn-cam-cycle').onclick = () => callbacks.onCycleCamera();
   el('btn-mis-abort').onclick = () => callbacks.onAbortMission();
   el('btn-summon-car').onclick = () => { callbacks.onSummonVehicle('gt_supercar'); closeAllModals(); };
@@ -218,6 +243,34 @@ function createInterfaceManager(callbacks) {
   el('btn-close-codex').onclick = () => closeAllModals();
   el('btn-close-modes').onclick = () => closeAllModals();
   el('btn-close-shop').onclick = () => closeAllModals();
+  el('btn-close-save').onclick = () => closeAllModals();
+  el('btn-save-now').onclick = () => { if (callbacks.onSaveGame()) renderSaveModal(); };
+  el('btn-load-now').onclick = () => { if (callbacks.onLoadGame()) renderSaveModal(); };
+  el('btn-reset-save-hud').onclick = () => { callbacks.onResetSave(); renderSaveModal(); };
+  el('btn-export-save').onclick = () => {
+    const text = callbacks.onExportSave();
+    if (text) {
+      const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+      const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `桥境存档_${stamp}.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`存档文件已生成：${a.download}`);
+      renderSaveModal();
+    }
+  };
+  el('btn-import-save').onclick = () => el('save-file-input').click();
+  el('save-file-input').onchange = (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => { if (callbacks.onImportSave(String(reader.result))) renderSaveModal(); };
+    reader.onerror = () => showToast('读取存档文件失败', 'rgba(239,68,68,0.94)');
+    reader.readAsText(file);
+    e.target.value = '';
+  };
   el('btn-race-stop').onclick = () => callbacks.onToggleRace(false);
   el('btn-tour-exit').onclick = () => callbacks.onExitTour();
   el('btn-tour-stress').onclick = () => callbacks.onToggleStress();
@@ -241,9 +294,43 @@ function createInterfaceManager(callbacks) {
   };
 
   const closeAllModals = () => {
-    ['modal-missions', 'modal-map', 'modal-codex', 'modal-modes', 'modal-shop'].forEach((id) => el(id).classList.add('hidden'));
+    ['modal-missions', 'modal-map', 'modal-codex', 'modal-modes', 'modal-shop', 'modal-save'].forEach((id) => el(id).classList.add('hidden'));
     activeModal = null;
     if (callbacks.onModalChange) callbacks.onModalChange(false);
+  };
+
+  const renderSaveModal = () => {
+    const info = callbacks.onGetSaveInfo ? callbacks.onGetSaveInfo() : null;
+    const box = el('save-modal-info');
+    if (!box) return;
+    if (!info) { box.innerHTML = ''; return; }
+    let savedText = '尚未保存';
+    if (info.savedAt) {
+      const d = new Date(info.savedAt);
+      savedText = isNaN(d.getTime()) ? info.savedAt : d.toLocaleString();
+    }
+    const race = info.bestRaceTime ? `${Number(info.bestRaceTime).toFixed(1)} s` : '未完赛';
+    const stat = (label, value, color = '#e2e8f0') => `<div style="background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.22);border-radius:10px;padding:8px 10px;"><div style="font-size:11px;color:#94a3b8;">${label}</div><div style="font-size:14px;font-weight:800;color:${color};">${value}</div></div>`;
+    box.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;">
+        ${stat('上次写入本地存档', savedText)}
+        ${stat('现金', `$${Number(info.cash).toLocaleString()}`, '#fbbf24')}
+        ${stat('生命 / 护甲', `${Math.round(info.hp)} / ${Math.round(info.armor)}`, '#34d399')}
+        ${stat('通缉星级', '★'.repeat(info.wantedStars) + '☆'.repeat(5 - info.wantedStars), '#f43f5e')}
+        ${stat('武器 / 房产', `${info.ownedWeapons} 件 / ${info.ownedProperties} 处`, '#38bdf8')}
+        ${stat('任务 / 竞速纪录', `${info.completedMissions}/${info.totalMissions} · ${race}`, '#c084fc')}
+        ${stat('当前位置', `X ${Number(info.pos.x).toFixed(0)} · Z ${Number(info.pos.z).toFixed(0)}`)}
+        ${stat('当前载具', info.mode)}
+      </div>
+    `;
+  };
+
+  const openSaveModal = () => {
+    closeAllModals();
+    activeModal = 'save';
+    el('modal-save').classList.remove('hidden');
+    if (callbacks.onModalChange) callbacks.onModalChange(true);
+    renderSaveModal();
   };
 
   const openMissionsModal = () => {
@@ -517,7 +604,7 @@ function createInterfaceManager(callbacks) {
       else { el('btn-reset-save').classList.add('hidden'); el('save-summary').textContent = ''; }
     },
     hideLaunchShowHud: () => { el('launch-overlay').classList.add('hidden'); el('hud').classList.remove('hidden'); },
-    showToast, showCombo, openMissionsModal, openMapModal, openCodexModal, openModesModal, openShopModal, showTourOverlay, closeAllModals,
+    showToast, showCombo, openMissionsModal, openMapModal, openCodexModal, openModesModal, openShopModal, openSaveModal, showTourOverlay, closeAllModals,
     isModalOpen: () => activeModal !== null, updateHUD
   };
 }
