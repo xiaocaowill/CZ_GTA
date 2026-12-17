@@ -164,7 +164,7 @@ function createVehicleMesh(type, assets, overrideColor = null) {
   } else {
     const isPol = type === 'police_car';
     const profile = [[-2.35, 0.34], [2.32, 0.30], [2.40, 0.74], [1.35, 0.92], [0.75, 1.48], [-1.55, 1.48], [-2.25, 0.98], [-2.35, 0.65]];
-    const cGeo = createRoundedExtrude(profile, 1.82, 0.14); cGeo.rotateY(Math.PI * 0.5);
+    const cGeo = createRoundedExtrude(profile, 1.82, 0.14); cGeo.rotateY(-Math.PI * 0.5);
     bodyGroup.add(new THREE.Mesh(cGeo, matPaint));
     if (isPol) {
       const doorW = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.54, 1.85), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
