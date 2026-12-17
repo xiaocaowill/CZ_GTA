@@ -936,12 +936,18 @@
   });
 
   let nearestInteractAction = null, elapsedTime = 0;
+  let lastWKeyDownAt = -Infinity, wDoubleTapSprint = false;
   window.addEventListener('keydown', (e) => {
     const k = e.code; keys[k] = true;
     if (!gameStarted) return;
     if (k === 'Escape') { if (tourState.active) callbacks.onExitTour(); else if (ui.isModalOpen()) ui.closeAllModals(); return; }
     if (ui.isModalOpen()) return;
     if (tourState.active) { if (k === 'KeyX') callbacks.onToggleStress(); else if (k === 'Space' || k === 'ArrowRight') callbacks.onNextTourShot(); return; }
+    if (k === 'KeyW' && !e.repeat) {
+      const nowMs = performance.now();
+      if (nowMs - lastWKeyDownAt <= 300) wDoubleTapSprint = true;
+      lastWKeyDownAt = nowMs;
+    }
 
     const wMap = { Digit1: 'katana', Digit2: 'pistol', Digit3: 'shotgun', Digit4: 'smg', Digit5: 'rifle', Digit6: 'sniper', Digit7: 'rpg' };
     if (wMap[k]) callbacks.onEquipWeapon(wMap[k]);
@@ -975,7 +981,11 @@
       playerState.parachuteOpen = !playerState.parachuteOpen;
     }
   });
-  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+  window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+    if (e.code === 'KeyW') wDoubleTapSprint = false;
+  });
+  window.addEventListener('blur', () => { for (const k of Object.keys(keys)) keys[k] = false; wDoubleTapSprint = false; });
   window.addEventListener('beforeunload', () => { if (gameStarted) persist(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && gameStarted) persist();
@@ -1045,7 +1055,7 @@
 
     const inputState = ui.isModalOpen()
       ? { forward: false, backward: false, left: false, right: false, sprint: false, jump: false, brake: true }
-      : { forward: !!keys['KeyW'], backward: !!keys['KeyS'], left: !!keys['KeyA'], right: !!keys['KeyD'], sprint: !!(keys['ShiftLeft'] || keys['ShiftRight']), jump: !!keys['Space'], brake: !!keys['Space'] };
+      : { forward: !!keys['KeyW'], backward: !!keys['KeyS'], left: !!keys['KeyA'], right: !!keys['KeyD'], sprint: !!(keys['ShiftLeft'] || keys['ShiftRight'] || (wDoubleTapSprint && !playerState.vehicle)), jump: !!keys['Space'], brake: !!keys['Space'] };
 
     // Weapons Fire (On Foot OR Armed Helicopter!)
     if (!ui.isModalOpen()) {

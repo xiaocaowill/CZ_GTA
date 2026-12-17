@@ -31,7 +31,7 @@ function createInterfaceManager(callbacks) {
           <span id="save-summary" style="font-size:12.5px;color:#94a3b8;"></span>
         </div>
         <div style="margin-top:12px;font-size:12px;color:#64748b;line-height:1.6;">
-          操作：<kbd>WASD</kbd> 移动/驾驶 · <kbd>Shift</kbd> 冲刺/氮气 · <kbd>Space</kbd> 跳/开伞/直升机上升 ·
+          操作：<kbd>WASD</kbd> 移动/驾驶 · <kbd>双击 W</kbd> 步行疾跑 · <kbd>Shift</kbd> 冲刺/氮气 · <kbd>Space</kbd> 跳/开伞/直升机上升 ·
           <kbd>左键</kbd> 挥刀/开火/机炮 · <kbd>Q</kbd> 太刀居合突进斩 · <kbd>右键</kbd> 瞄准/8x狙击/导弹 ·
           <kbd>1-7</kbd> 切武器 · <kbd>F</kbd> 上下车/开飞机 · <kbd>E</kbd> 进屋/买房/导览 · <kbd>J</kbd> 剧情任务 · <kbd>B</kbd> 桥梁导览 · <kbd>M</kbd> 全图传送 · <kbd>K</kbd> 存档管理 · <kbd>T</kbd> 设置 · <kbd>R</kbd> 自杀
         </div>
