@@ -228,6 +228,7 @@ function buildEnvironment(scene, textures, materials, waterNormalsTex) {
     streetLampNight = on;
     streetLampMat.emissiveIntensity = on ? 2.6 : 0;
     streetLampMat.color.setHex(on ? 0xfff1c2 : 0x8b95a1);
+    materials.facade.emissiveIntensity = on ? 1.9 : 0;
   }
   const streetLampMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.44, STREET_LAMP_HEIGHT, 0.44), streetLampMat, streetLampPositions.length);
   const lampDummy = new THREE.Object3D();

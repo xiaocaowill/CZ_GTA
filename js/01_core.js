@@ -439,6 +439,23 @@ function createProceduralTextures(maxAniso = 4) {
     }
   });
 
+  // Emissive window mask used at night: black walls, most windows lit warm/cool
+  const windowLights = makeTex(256, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, w, h);
+    const cols = 6, rows = 14, cw = w / cols, rh = h / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (Math.random() > 0.80) continue; // roughly 80% lit, 20% dark
+        const warm = Math.random() > 0.35;
+        const g = ctx.createLinearGradient(0, r * rh + 4, 0, (r + 1) * rh - 5);
+        g.addColorStop(0, warm ? '#fff1b8' : '#d7ecff');
+        g.addColorStop(1, warm ? '#ffb347' : '#6fb3e8');
+        ctx.fillStyle = g;
+        ctx.fillRect(c * cw + 4, r * rh + 5, cw - 8, rh - 10);
+      }
+    }
+  });
+
   const marble = makeTex(256, 256, (ctx, w, h) => {
     ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = 'rgba(148,163,184,0.32)'; ctx.lineWidth = 2;
@@ -461,7 +478,7 @@ function createProceduralTextures(maxAniso = 4) {
     for (let y = 0; y <= h; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
   }, 4, 4);
 
-  return { asphalt, concrete, steel, grass, facade, marble, woodFloor, sidewalk };
+  return { asphalt, concrete, steel, grass, facade, windowLights, marble, woodFloor, sidewalk };
 }
 
 function createSharedMaterials(textures) {
@@ -482,7 +499,7 @@ function createSharedMaterials(textures) {
     grass: new THREE.MeshStandardMaterial({ map: textures.grass, roughness: 0.92, metalness: 0.0 }),
     sand: new THREE.MeshStandardMaterial({ color: 0xe7d2a7, roughness: 0.95, metalness: 0.0 }),
     rock: new THREE.MeshStandardMaterial({ color: 0x78736a, roughness: 0.92, metalness: 0.04 }),
-    facade: new THREE.MeshStandardMaterial({ map: textures.facade, roughness: 0.24, metalness: 0.42, envMapIntensity: 1.2 }),
+    facade: new THREE.MeshStandardMaterial({ map: textures.facade, emissive: 0xffffff, emissiveMap: textures.windowLights, emissiveIntensity: 0, roughness: 0.24, metalness: 0.42, envMapIntensity: 1.2 }),
     marble: new THREE.MeshStandardMaterial({ map: textures.marble, roughness: 0.18, metalness: 0.12, envMapIntensity: 1.0 }),
     woodFloor: new THREE.MeshStandardMaterial({ map: textures.woodFloor, roughness: 0.62, metalness: 0.04 }),
     // Fast single-pass reflective architectural glass (zero multi-pass transmission cost!)
