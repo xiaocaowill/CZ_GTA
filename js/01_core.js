@@ -445,13 +445,13 @@ function createProceduralTextures(maxAniso = 4) {
     const cols = 6, rows = 14, cw = w / cols, rh = h / rows;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        if (Math.random() > 0.80) continue; // roughly 80% lit, 20% dark
+        if (Math.random() > 0.48) continue; // roughly 48% lit, 52% dark
         const warm = Math.random() > 0.35;
         const g = ctx.createLinearGradient(0, r * rh + 4, 0, (r + 1) * rh - 5);
         g.addColorStop(0, warm ? '#fff1b8' : '#d7ecff');
         g.addColorStop(1, warm ? '#ffb347' : '#6fb3e8');
         ctx.fillStyle = g;
-        ctx.fillRect(c * cw + 4, r * rh + 5, cw - 8, rh - 10);
+        ctx.fillRect(c * cw + 8, r * rh + 9, cw - 16, rh - 18);
       }
     }
   });
