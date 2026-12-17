@@ -41,6 +41,42 @@ function buildEnvironment(scene, textures, materials, waterNormalsTex) {
   sunDisc.position.set(620, 760, -720);
   envGroup.add(sunDisc);
 
+  // 24 小时连续昼夜色板：现实 24 分钟 = 游戏 1 天（1 分钟 = 1 小时）
+  const timeKeyframes = [
+    { h: 0, top: 0x020617, mid: 0x0f172a, bot: 0x1e293b, sun: 0xe2e8f0, sunPos: [420, 680, 620], water: 0x07243b, fog: 0x0f172a, sunI: 0.62, hemiI: 0.36, env: 'night' },
+    { h: 5, top: 0x020617, mid: 0x0f172a, bot: 0x1e293b, sun: 0xe2e8f0, sunPos: [420, 680, 620], water: 0x07243b, fog: 0x0f172a, sunI: 0.62, hemiI: 0.36, env: 'night' },
+    { h: 6, top: 0x312e81, mid: 0xdb2777, bot: 0xfdba74, sun: 0xfb923c, sunPos: [-780, 220, -780], water: 0x1e4e6e, fog: 0xfb923c, sunI: 1.05, hemiI: 0.55, env: 'sunset' },
+    { h: 8, top: 0x1d4ed8, mid: 0x60a5fa, bot: 0xe0f2fe, sun: 0xfffbeb, sunPos: [620, 760, -720], water: 0x0284c7, fog: 0x93c5fd, sunI: 1.65, hemiI: 0.88, env: 'day' },
+    { h: 12, top: 0x1d4ed8, mid: 0x60a5fa, bot: 0xe0f2fe, sun: 0xfffbeb, sunPos: [0, 900, -400], water: 0x0284c7, fog: 0x93c5fd, sunI: 1.85, hemiI: 0.96, env: 'day' },
+    { h: 16, top: 0x1d4ed8, mid: 0x60a5fa, bot: 0xe0f2fe, sun: 0xfffbeb, sunPos: [-300, 700, -700], water: 0x0284c7, fog: 0x93c5fd, sunI: 1.65, hemiI: 0.88, env: 'day' },
+    { h: 18, top: 0x1e1b4b, mid: 0xdb2777, bot: 0xfdba74, sun: 0xfb923c, sunPos: [-780, 220, -780], water: 0x1e4e6e, fog: 0xfb923c, sunI: 1.35, hemiI: 0.62, env: 'sunset' },
+    { h: 20, top: 0x020617, mid: 0x0f172a, bot: 0x1e293b, sun: 0xe2e8f0, sunPos: [420, 680, 620], water: 0x07243b, fog: 0x0f172a, sunI: 0.62, hemiI: 0.36, env: 'night' },
+    { h: 24, top: 0x020617, mid: 0x0f172a, bot: 0x1e293b, sun: 0xe2e8f0, sunPos: [420, 680, 620], water: 0x07243b, fog: 0x0f172a, sunI: 0.62, hemiI: 0.36, env: 'night' }
+  ];
+  const setTimeOfDay = (hours) => {
+    const h = ((Number(hours) % 24) + 24) % 24;
+    let k0 = timeKeyframes[0], k1 = timeKeyframes[timeKeyframes.length - 1];
+    for (let i = 0; i < timeKeyframes.length - 1; i++) {
+      if (h >= timeKeyframes[i].h && h <= timeKeyframes[i + 1].h) { k0 = timeKeyframes[i]; k1 = timeKeyframes[i + 1]; break; }
+    }
+    const t = Math.min(1, Math.max(0, (h - k0.h) / Math.max(1e-6, k1.h - k0.h)));
+    const mix = (a, b) => new THREE.Color(a).lerp(new THREE.Color(b), t);
+    paintSky('#' + mix(k0.top, k1.top).getHexString(), '#' + mix(k0.mid, k1.mid).getHexString(), '#' + mix(k0.bot, k1.bot).getHexString());
+    sunDisc.material.color.copy(mix(k0.sun, k1.sun));
+    sunDisc.position.set(
+      k0.sunPos[0] + (k1.sunPos[0] - k0.sunPos[0]) * t,
+      k0.sunPos[1] + (k1.sunPos[1] - k0.sunPos[1]) * t,
+      k0.sunPos[2] + (k1.sunPos[2] - k0.sunPos[2]) * t
+    );
+    waterMat.color.copy(mix(k0.water, k1.water));
+    return {
+      sunIntensity: k0.sunI + (k1.sunI - k0.sunI) * t,
+      hemiIntensity: k0.hemiI + (k1.hemiI - k0.hemiI) * t,
+      fogColor: mix(k0.fog, k1.fog),
+      envMode: t < 0.5 ? k0.env : k1.env
+    };
+  };
+
   // 2. Sculpted Continuous FBM Distant Mountain Range Ring
   {
     const radialSegs = 128, ringSteps = 6;
@@ -307,10 +343,9 @@ function buildEnvironment(scene, textures, materials, waterNormalsTex) {
   return {
     waterMat,
     ships,
+    setTimeOfDay,
     setTimeMode(mode) {
-      if (mode === 'day') { paintSky('#1d4ed8', '#60a5fa', '#e0f2fe'); sunDisc.material.color.setHex(0xfffbeb); sunDisc.position.set(620, 760, -720); waterMat.color.setHex(0x0284c7); }
-      else if (mode === 'sunset') { paintSky('#1e1b4b', '#db2777', '#fdba74'); sunDisc.material.color.setHex(0xfb923c); sunDisc.position.set(-780, 220, -780); waterMat.color.setHex(0x1e4e6e); }
-      else { paintSky('#020617', '#0f172a', '#1e293b'); sunDisc.material.color.setHex(0xe2e8f0); sunDisc.position.set(420, 680, 620); waterMat.color.setHex(0x07243b); }
+      return setTimeOfDay(mode === 'day' ? 10 : mode === 'sunset' ? 18 : 22);
     },
     update(dt, time, basculeOpenFrac, onRequestBascule) {
       waterNormalsTex.offset.x = (time * 0.014) % 1;

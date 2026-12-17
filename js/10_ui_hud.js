@@ -269,14 +269,26 @@ function createInterfaceManager(callbacks) {
           </div>
           <div class="bridge-row" style="align-items:center;">
             <div>
-              <div style="font-weight:700;font-size:13.5px;">昼夜模式</div>
-              <div style="font-size:11.5px;color:#94a3b8;">切换白昼 / 黄昏 / 夜景</div>
+              <div style="font-weight:700;font-size:13.5px;">游戏时间</div>
+              <div style="font-size:11.5px;color:#94a3b8;">现实 24 分钟 = 游戏 1 天（1 分钟 = 1 小时）；可手动调节或锁定当前时间</div>
             </div>
-            <button id="btn-settings-time" class="btn btn-sm">昼夜: 白昼</button>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+              <strong id="settings-time-display" style="font-size:18px;color:#fbbf24;min-width:70px;text-align:center;">10:00</strong>
+              <button id="btn-settings-time-back" class="btn btn-sm">-1 小时</button>
+              <button id="btn-settings-time-forward" class="btn btn-sm">+1 小时</button>
+              <button id="btn-settings-time-lock" class="btn btn-sm">时间锁定: 关</button>
+            </div>
+          </div>
+          <div class="bridge-row" style="align-items:center;">
+            <div>
+              <div style="font-weight:700;font-size:13.5px;">手动设置时间</div>
+              <div style="font-size:11.5px;color:#94a3b8;">拖动滑块选择 00:00 - 24:00，天空与光照会立即变化</div>
+            </div>
+            <input id="settings-time-slider" type="range" min="0" max="23.75" step="0.25" value="10" style="flex:1;min-width:220px;accent-color:#fbbf24;" />
           </div>
         </div>
         <p style="margin:12px 0 0;font-size:12px;color:#94a3b8;line-height:1.6;">
-          设置会随游戏进度自动保存到当前存档位；切换画质后画面会立即生效，关闭自动画质后低帧率不会再自动降低画质。
+          设置与游戏时间会随进度自动保存到当前存档位；切换画质后画面会立即生效，关闭自动画质后低帧率不会再自动降低画质。
         </p>
       </div>
     </div>
@@ -298,7 +310,10 @@ function createInterfaceManager(callbacks) {
   el('btn-settings-camera').onclick = () => callbacks.onCycleCamera();
   el('btn-settings-mute').onclick = () => callbacks.onToggleMute();
   el('btn-settings-stress').onclick = () => callbacks.onToggleStress();
-  el('btn-settings-time').onclick = () => callbacks.onCycleTime();
+  el('btn-settings-time-back').onclick = () => callbacks.onAdjustTime(-1);
+  el('btn-settings-time-forward').onclick = () => callbacks.onAdjustTime(1);
+  el('btn-settings-time-lock').onclick = () => callbacks.onToggleTimeLock();
+  el('settings-time-slider').oninput = (e) => callbacks.onSetTime(Number(e.target.value), true);
   el('btn-mis-abort').onclick = () => callbacks.onAbortMission();
   el('btn-summon-car').onclick = () => { callbacks.onSummonVehicle('gt_supercar'); closeAllModals(); };
   el('btn-summon-heli').onclick = () => { callbacks.onSummonVehicle('helicopter'); closeAllModals(); };
@@ -691,7 +706,13 @@ function createInterfaceManager(callbacks) {
     el('btn-settings-mute').classList.toggle('btn-emerald', !state.muted);
     el('btn-settings-stress').textContent = `应力透视: ${state.stressActive ? '开' : '关'}`;
     el('btn-settings-stress').classList.toggle('btn-emerald', !!state.stressActive);
-    el('btn-settings-time').textContent = `昼夜: ${state.timeLabel}`;
+    const wh = ((Number(state.worldHours) % 24) + 24) % 24;
+    const timeHh = Math.floor(wh), timeMm = Math.floor((wh - timeHh) * 60);
+    el('settings-time-display').textContent = `${String(timeHh).padStart(2, '0')}:${String(timeMm).padStart(2, '0')}`;
+    const timeSlider = el('settings-time-slider');
+    if (document.activeElement !== timeSlider) timeSlider.value = String(wh);
+    el('btn-settings-time-lock').textContent = `时间锁定: ${state.timeLocked ? '开' : '关'}`;
+    el('btn-settings-time-lock').classList.toggle('btn-emerald', !!state.timeLocked);
 
     const pr = el('hud-prompt');
     if (state.promptText) { pr.textContent = state.promptText; pr.classList.remove('hidden'); } else pr.classList.add('hidden');

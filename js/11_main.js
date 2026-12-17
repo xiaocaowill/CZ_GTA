@@ -38,7 +38,8 @@
   const persist = () => { saveGameToStorage(false); };
 
   const audio = new AudioSynth();
-  let gameStarted = false, wantedStars = 0, timeMode = 'day';
+  let gameStarted = false, wantedStars = 0;
+  let worldHours = 10, timeLocked = false, lastTimeVisualHour = -1;
   let autoQuality = true;
   let qualityIdx = 1; // 0: 教室极速, 1: 高清平衡 (Default!), 2: 旗舰画质
   const qualityNames = ['教室极速', '高清平衡', '旗舰画质'];
@@ -62,7 +63,8 @@
       playerState.raceActive = false; raceRingMesh.visible = false;
       teleportToPos(0, 26, 0);
       applyProgress(saveData);
-      setTimeMode('day');
+      timeLocked = false;
+      setWorldTime(10, true);
       ui.enableStartButtons(null);
       ui.showToast('存档已重置');
     },
@@ -70,7 +72,9 @@
     onSetQuality: () => {},
     onToggleAutoQuality: () => {},
     onToggleStress: () => {},
-    onCycleTime: () => {},
+    onSetTime: () => {},
+    onAdjustTime: () => {},
+    onToggleTimeLock: () => {},
     onClearWanted: () => { wantedStars = 0; ui.showToast('已清除通缉警星'); },
     onToggleMute: () => {
       const m = audio.toggleMute(); BridgeSpeech.enabled = !m; if (m) BridgeSpeech.stop();
@@ -330,12 +334,26 @@
   const keys = {};
   let isDragging = false, lastMouseX = 0, lastMouseY = 0;
 
-  const setTimeMode = (mode) => {
-    timeMode = mode; env.setTimeMode(mode); scene.environment = envMaps[mode];
-    if (mode === 'day') { scene.fog.color.setHex(0x93c5fd); sunLight.intensity = 1.65; hemiLight.intensity = 0.88; }
-    else if (mode === 'sunset') { scene.fog.color.setHex(0xfb923c); sunLight.intensity = 1.35; hemiLight.intensity = 0.62; }
-    else { scene.fog.color.setHex(0x0f172a); sunLight.intensity = 0.62; hemiLight.intensity = 0.36; }
+  const formatWorldTime = (hours) => {
+    const v = ((Number(hours) % 24) + 24) % 24;
+    const hh = Math.floor(v), mm = Math.floor((v - hh) * 60);
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
   };
+  const applyTimeVisuals = (hours) => {
+    const h = ((Number(hours) % 24) + 24) % 24;
+    const t = env.setTimeOfDay(h);
+    scene.environment = envMaps[t.envMode];
+    scene.fog.color.copy(t.fogColor);
+    sunLight.intensity = t.sunIntensity;
+    hemiLight.intensity = t.hemiIntensity;
+    lastTimeVisualHour = h;
+  };
+  const setWorldTime = (hours, silent = false) => {
+    worldHours = ((Number(hours) % 24) + 24) % 24;
+    applyTimeVisuals(worldHours);
+    if (!silent) ui.showToast(`游戏时间：${formatWorldTime(worldHours)}`);
+  };
+  applyTimeVisuals(worldHours);
 
   function teleportToPos(x, z, yaw = 0, explicitY = null) {
     if (tourState.active) callbacks.onExitTour();
@@ -405,7 +423,20 @@
     ui.showToast(autoQuality ? '自动画质调节：已开启' : '自动画质调节：已关闭，当前画质将保持不变');
   };
   callbacks.onToggleStress = () => { const n = !bridgeSys.isStressMode(); bridgeSys.setStressMode(n); };
-  callbacks.onCycleTime = () => { const o = ['day', 'sunset', 'night']; setTimeMode(o[(o.indexOf(timeMode) + 1) % 3]); };
+  callbacks.onSetTime = (hours, silent = false) => {
+    const h = Number(hours);
+    if (!Number.isFinite(h)) return;
+    setWorldTime(h, !!silent);
+  };
+  callbacks.onAdjustTime = (delta) => {
+    const d = Number(delta);
+    if (!Number.isFinite(d)) return;
+    setWorldTime(worldHours + d);
+  };
+  callbacks.onToggleTimeLock = () => {
+    timeLocked = !timeLocked;
+    ui.showToast(timeLocked ? `时间已锁定在 ${formatWorldTime(worldHours)}` : '时间锁定已解除，时间将自动流逝');
+  };
   callbacks.onCycleCamera = () => { playerState.cameraMode = playerState.cameraMode === '3P' ? '1P' : '3P'; };
   callbacks.onTeleportPos = teleportToPos;
   callbacks.onTeleportBridge = teleportToBridge;
@@ -587,7 +618,7 @@
           onGround: playerState.onGround,
           parachuteOpen: playerState.parachuteOpen
         },
-        hp: playerHP, armor: playerArmor, wantedStars, timeMode, qualityIdx, autoQuality,
+        hp: playerHP, armor: playerArmor, wantedStars, worldHours, timeLocked, qualityIdx, autoQuality,
         muted: audio.muted, stressMode: bridgeSys.isStressMode(),
         vehicleType: playerState.vehicle ? playerState.vehicle.type : null,
         vehicleYaw: playerState.vehicle ? playerState.vehicle.yaw : null,
@@ -635,7 +666,11 @@
     if (Number.isFinite(Number(rt.hp))) playerHP = Math.max(1, Math.min(100, Number(rt.hp)));
     if (Number.isFinite(Number(rt.armor))) playerArmor = Math.max(0, Math.min(100, Number(rt.armor)));
     if (Number.isFinite(Number(rt.wantedStars))) wantedStars = Math.max(0, Math.min(5, Math.round(Number(rt.wantedStars))));
-    if (rt.timeMode && ['day', 'sunset', 'night'].includes(rt.timeMode)) setTimeMode(rt.timeMode);
+    if (typeof rt.timeLocked === 'boolean') timeLocked = rt.timeLocked;
+    if (Number.isFinite(Number(rt.worldHours))) setWorldTime(Number(rt.worldHours), true);
+    else if (rt.timeMode && ['day', 'sunset', 'night'].includes(rt.timeMode)) {
+      setWorldTime(rt.timeMode === 'day' ? 10 : rt.timeMode === 'sunset' ? 18 : 22, true);
+    }
     if (Number.isInteger(rt.qualityIdx) && rt.qualityIdx >= 0 && rt.qualityIdx <= 2) applyQuality(rt.qualityIdx);
     if (typeof rt.autoQuality === 'boolean') autoQuality = rt.autoQuality;
     if (typeof rt.muted === 'boolean' && rt.muted !== audio.muted) {
@@ -926,7 +961,7 @@
     else if (k === 'KeyM') ui.openMapModal();
     else if (k === 'KeyB') ui.openCodexModal();
     else if (k === 'KeyG') ui.openModesModal();
-    else if (k === 'KeyN') callbacks.onCycleTime();
+    else if (k === 'KeyN') callbacks.onAdjustTime(1);
     else if (k === 'KeyP') callbacks.onClearWanted();
     else if (k === 'KeyU') callbacks.onToggleMute();
     else if (k === 'KeyO') callbacks.onToggleAutoQuality();
@@ -950,9 +985,14 @@
 
   function frame(now) {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    const rawDt = Math.max(0, (now - lastTime) / 1000);
+    const dt = Math.min(0.05, rawDt);
     lastTime = now; elapsedTime += dt;
     if (gameStarted && now - lastAutoSaveAt >= 20000) { lastAutoSaveAt = now; persist(); }
+    if (gameStarted && !timeLocked) {
+      worldHours = (worldHours + Math.min(1, rawDt) / 60) % 24;
+      if (Math.abs(worldHours - lastTimeVisualHour) >= 0.02) applyTimeVisuals(worldHours);
+    }
 
     fpsCounter++; fpsTimer += dt;
     if (fpsTimer >= 0.5) {
@@ -1180,7 +1220,7 @@
       modeLabel: playerState.vehicle ? `${playerState.vehicle.name} (${playerState.cameraMode})` : (playerState.parachuteOpen ? '高空跳伞' : `步行模式 (${playerState.cameraMode})`),
       speedKmh, coords: refPos, promptText, qualityLabel: qualityNames[qualityIdx], qualityIdx, autoQuality,
       cameraMode: playerState.cameraMode,
-      stressActive: bridgeSys.isStressMode(), timeLabel: { day: '白昼', sunset: '黄昏', night: '夜景' }[timeMode],
+      stressActive: bridgeSys.isStressMode(), worldHours, timeLocked,
       muted: audio.muted, missionHud, raceHud,
       playerPos: refPos, playerYaw: playerState.yaw, vehicles: vehMgr.drivableVehicles, timeNow: elapsedTime
     });
@@ -1198,7 +1238,7 @@
         ownedProperties: Object.keys(saveData.ownedProperties).filter((k) => saveData.ownedProperties[k]),
         inVehicle: playerState.vehicle ? playerState.vehicle.name : null,
         stressMode: bridgeSys.isStressMode(), tourActive: tourState.active,
-        qualityIdx, autoQuality,
+        qualityIdx, autoQuality, worldHours, timeLocked,
         basculeOpenFraction: WorldState.basculeOpenFraction,
         activeMissionId: activeMission ? activeMission.mission.id : null,
         loadedModels: ['soldier', 'michelle', 'ferrari'],
@@ -1225,6 +1265,9 @@
     getSaveInfo: () => callbacks.onGetSaveInfo(),
     suicide: () => callbacks.onSuicide(),
     setQuality: (idx) => { if (Number.isInteger(idx) && idx >= 0 && idx <= 2) applyQuality(idx); },
-    setAutoQuality: (on) => { autoQuality = !!on; }
+    setAutoQuality: (on) => { autoQuality = !!on; },
+    setTime: (hours) => callbacks.onSetTime(hours),
+    adjustTime: (delta) => callbacks.onAdjustTime(delta),
+    setTimeLocked: (locked) => { if (!!locked !== timeLocked) callbacks.onToggleTimeLock(); }
   };
 })();
