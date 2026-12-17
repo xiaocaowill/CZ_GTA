@@ -977,7 +977,10 @@
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
   window.addEventListener('beforeunload', () => { if (gameStarted) persist(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && gameStarted) persist(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && gameStarted) persist();
+    else if (!document.hidden) lastTime = performance.now();
+  });
 
   // Main 60 FPS Loop
   let lastTime = performance.now(), fpsCounter = 0, fpsTimer = 0, displayFps = 60, lowFpsTicks = 0, lastAutoSaveAt = performance.now();
@@ -990,7 +993,7 @@
     lastTime = now; elapsedTime += dt;
     if (gameStarted && now - lastAutoSaveAt >= 20000) { lastAutoSaveAt = now; persist(); }
     if (gameStarted && !timeLocked) {
-      worldHours = (worldHours + Math.min(1, rawDt) / 60) % 24;
+      worldHours = (worldHours + rawDt / 60) % 24;
       if (Math.abs(worldHours - lastTimeVisualHour) >= 0.02) applyTimeVisuals(worldHours);
     }
 
