@@ -354,6 +354,7 @@
     scene.fog.color.copy(t.fogColor);
     sunLight.intensity = t.sunIntensity;
     hemiLight.intensity = t.hemiIntensity;
+    vehMgr.setNightMode(t.isNight);
     lastTimeVisualHour = h;
   };
   const setWorldTime = (hours, silent = false) => {
@@ -1068,6 +1069,7 @@
       }
       entry.rig.root.visible = false;
       entry.ghost.root.visible = true;
+      if (entry.ghost.setNightLights) entry.ghost.setNightLights(vehMgr.isNightMode());
       entry.ghost.root.position.copy(entry.pos);
       entry.ghost.root.rotation.set(0, entry.vehicleYaw, 0);
       if (entry.ghost.mainRotor) entry.ghost.mainRotor.rotation.y += dt * 26;

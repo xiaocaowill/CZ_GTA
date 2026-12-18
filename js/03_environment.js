@@ -53,6 +53,10 @@ function buildEnvironment(scene, textures, materials, waterNormalsTex) {
     { h: 20, top: 0x020617, mid: 0x0f172a, bot: 0x1e293b, sun: 0xe2e8f0, sunPos: [420, 680, 620], water: 0x07243b, fog: 0x0f172a, sunI: 0.62, hemiI: 0.36, env: 'night' },
     { h: 24, top: 0x020617, mid: 0x0f172a, bot: 0x1e293b, sun: 0xe2e8f0, sunPos: [420, 680, 620], water: 0x07243b, fog: 0x0f172a, sunI: 0.62, hemiI: 0.36, env: 'night' }
   ];
+  const isNightHour = (hours) => {
+    const h = ((Number(hours) % 24) + 24) % 24;
+    return h < 6 || h >= 19;
+  };
   const setTimeOfDay = (hours) => {
     const h = ((Number(hours) % 24) + 24) % 24;
     let k0 = timeKeyframes[0], k1 = timeKeyframes[timeKeyframes.length - 1];
@@ -74,7 +78,8 @@ function buildEnvironment(scene, textures, materials, waterNormalsTex) {
       sunIntensity: k0.sunI + (k1.sunI - k0.sunI) * t,
       hemiIntensity: k0.hemiI + (k1.hemiI - k0.hemiI) * t,
       fogColor: mix(k0.fog, k1.fog),
-      envMode: t < 0.5 ? k0.env : k1.env
+      envMode: t < 0.5 ? k0.env : k1.env,
+      isNight: isNightHour(h)
     };
   };
 
@@ -223,7 +228,7 @@ function buildEnvironment(scene, textures, materials, waterNormalsTex) {
   });
   let streetLampNight = false;
   function updateStreetLights(hours) {
-    const on = hours < 6 || hours >= 19;
+    const on = isNightHour(hours);
     if (on === streetLampNight) return;
     streetLampNight = on;
     streetLampMat.emissiveIntensity = on ? 2.6 : 0;

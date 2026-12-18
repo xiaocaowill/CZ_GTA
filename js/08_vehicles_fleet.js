@@ -6,34 +6,237 @@ const VEHICLE_SPECS = {
   gt_supercar: {
     name: '法拉利 458 Italia 超跑',
     maxSpeed: 56, accel: 36, massTons: 1.5, color: 0xdc2626,
-    seatOffset: [-0.36, 0.55, 0.05], cockpitOffset: [-0.36, 1.05, 0.12]
+    seatOffset: [-0.36, 0.55, 0.05], cockpitOffset: [-0.36, 1.05, 0.12],
+    // 超跑只开前照灯，不需要车内灯
+    hasHeadlights: true, hasInteriorLight: false,
+    headlight: { x: 0.71, y: 0.61, z: 1.862, size: [0.52, 0.34] },
+    beam: { length: 10, radius: 1.6 }
   },
   luxury_suv: {
     name: '城市全地形 SUV',
     maxSpeed: 38, accel: 22, massTons: 2.5, color: 0x0284c7,
-    seatOffset: [-0.38, 1.05, 0.15], cockpitOffset: [-0.38, 1.52, 0.18]
+    seatOffset: [-0.38, 1.05, 0.15], cockpitOffset: [-0.38, 1.52, 0.18],
+    hasHeadlights: true, hasInteriorLight: true,
+    headlight: { x: 0.62, y: 0.66, z: 2.57, size: [0.5, 0.32] },
+    beam: { length: 9, radius: 1.7 },
+    interiorWindows: {
+      side: { x: 1.06, y: 1.26, z: -0.35, w: 2.0, h: 0.38 },
+      front: { y: 1.31, z: 1.154, w: 1.35, h: 0.66, rotX: -0.82 },
+      rear: { y: 1.35, z: -1.99, w: 1.3, h: 0.56, rotX: -2.19 }
+    }
   },
   heavy_truck: {
     name: '30t 重型工程卡车',
     maxSpeed: 26, accel: 13, massTons: 30, color: 0xf59e0b,
-    seatOffset: [-0.45, 1.65, 1.6], cockpitOffset: [-0.45, 2.25, 1.75]
+    seatOffset: [-0.45, 1.65, 1.6], cockpitOffset: [-0.45, 2.25, 1.75],
+    hasHeadlights: true, hasInteriorLight: true,
+    headlight: { x: 0.86, y: 1.28, z: 3.515, size: [0.58, 0.36] },
+    beam: { length: 12, radius: 2.4 },
+    interiorWindows: {
+      side: { x: 1.21, y: 2.05, z: 2.35, w: 1.55, h: 0.58 },
+      front: { y: 2.02, z: 3.516, w: 1.95, h: 0.64, rotX: 0 }
+    }
   },
   police_car: {
     name: '桥境特警拦截车',
     maxSpeed: 48, accel: 28, massTons: 1.9, color: 0x0f172a,
-    seatOffset: [-0.38, 0.88, 0.1], cockpitOffset: [-0.38, 1.32, 0.15], isPolice: true
+    seatOffset: [-0.38, 0.88, 0.1], cockpitOffset: [-0.38, 1.32, 0.15], isPolice: true,
+    hasHeadlights: true, hasInteriorLight: true,
+    headlight: { x: 0.62, y: 0.66, z: 2.57, size: [0.5, 0.32] },
+    beam: { length: 9, radius: 1.7 },
+    interiorWindows: {
+      side: { x: 1.06, y: 1.26, z: -0.35, w: 2.0, h: 0.38 },
+      front: { y: 1.31, z: 1.154, w: 1.35, h: 0.66, rotX: -0.82 },
+      rear: { y: 1.35, z: -1.99, w: 1.3, h: 0.56, rotX: -2.19 }
+    }
   },
   patrol_boat: {
     name: '海事巡检快艇',
     maxSpeed: 36, accel: 19, massTons: 3.5, color: 0xf8fafc,
-    seatOffset: [-0.35, 0.95, 0.35], cockpitOffset: [-0.35, 1.55, 0.55], isWatercraft: true
+    seatOffset: [-0.35, 0.95, 0.35], cockpitOffset: [-0.35, 1.55, 0.55], isWatercraft: true,
+    hasHeadlights: false, hasInteriorLight: false
   },
   helicopter: {
     name: '阿帕奇海空武装直升机',
     maxSpeed: 50, accel: 28, massTons: 4.5, color: 0x1e3a8a,
-    seatOffset: [0, 1.05, 0.65], cockpitOffset: [0, 1.52, 0.95], isHelicopter: true
+    seatOffset: [0, 1.05, 0.65], cockpitOffset: [0, 1.52, 0.95], isHelicopter: true,
+    hasHeadlights: false, hasInteriorLight: false
   }
 };
+
+function getVehicleLightResources() {
+  if (!window.__BRIDGE_VEHICLE_LIGHTS__) {
+    const glowCanvas = document.createElement('canvas');
+    glowCanvas.width = 128; glowCanvas.height = 128;
+    const gctx = glowCanvas.getContext('2d');
+    const glow = gctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    glow.addColorStop(0, 'rgba(255,255,244,1)');
+    glow.addColorStop(0.16, 'rgba(255,247,214,0.96)');
+    glow.addColorStop(0.36, 'rgba(255,224,146,0.5)');
+    glow.addColorStop(0.68, 'rgba(255,198,96,0.12)');
+    glow.addColorStop(1, 'rgba(255,180,60,0)');
+    gctx.fillStyle = glow; gctx.fillRect(0, 0, 128, 128);
+    gctx.fillStyle = 'rgba(255,253,240,0.95)';
+    gctx.beginPath(); gctx.ellipse(64, 64, 19, 9, 0, 0, Math.PI * 2); gctx.fill();
+
+    const glowTex = new THREE.CanvasTexture(glowCanvas);
+    glowTex.colorSpace = THREE.SRGBColorSpace;
+
+    const windowCanvas = document.createElement('canvas');
+    windowCanvas.width = 512; windowCanvas.height = 128;
+    const wctx = windowCanvas.getContext('2d');
+    const roundRect = (x, y, w, h, r) => {
+      wctx.beginPath();
+      wctx.moveTo(x + r, y);
+      wctx.lineTo(x + w - r, y); wctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      wctx.lineTo(x + w, y + h - r); wctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      wctx.lineTo(x + r, y + h); wctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      wctx.lineTo(x, y + r); wctx.quadraticCurveTo(x, y, x + r, y);
+      wctx.closePath();
+    };
+    const paintPane = (x, y, w, h) => {
+      const grad = wctx.createLinearGradient(0, y, 0, y + h);
+      grad.addColorStop(0, 'rgba(255,240,198,0.94)');
+      grad.addColorStop(0.55, 'rgba(250,208,120,0.74)');
+      grad.addColorStop(1, 'rgba(240,160,60,0.36)');
+      wctx.save();
+      wctx.shadowColor = 'rgba(255,206,110,0.85)';
+      wctx.shadowBlur = 16;
+      wctx.fillStyle = grad;
+      roundRect(x, y, w, h, 12); wctx.fill();
+      wctx.restore();
+      // 座椅头枕剪影：让暖光更像从车厢内部透出来的
+      wctx.fillStyle = 'rgba(52,29,8,0.30)';
+      roundRect(x + w * 0.28, y + h * 0.48, w * 0.44, h * 0.48, 10); wctx.fill();
+    };
+    // 左半张图集：车身两侧双车窗；右半张：前/后挡风玻璃
+    paintPane(14, 18, 106, 92);
+    paintPane(136, 18, 106, 92);
+    paintPane(276, 14, 220, 100);
+
+    const windowTex = new THREE.CanvasTexture(windowCanvas);
+    windowTex.colorSpace = THREE.SRGBColorSpace;
+
+    window.__BRIDGE_VEHICLE_LIGHTS__ = {
+      headlightMat: new THREE.MeshBasicMaterial({
+        map: glowTex, transparent: true, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false
+      }),
+      beamMat: new THREE.MeshBasicMaterial({
+        color: 0xffe0a0, transparent: true, opacity: 0.065, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false
+      }),
+      windowMat: new THREE.MeshBasicMaterial({
+        map: windowTex, transparent: true, opacity: 0.86, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false
+      })
+    };
+  }
+  return window.__BRIDGE_VEHICLE_LIGHTS__;
+}
+
+function remapPlaneUV(geom, u0, u1) {
+  const uv = geom.attributes.uv;
+  if (!uv) return geom;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, u0 + (u1 - u0) * uv.getX(i));
+  uv.needsUpdate = true;
+  return geom;
+}
+
+function buildHeadlightGlowGeometry(hl) {
+  const { mergeGeometries } = window.BridgeEngine;
+  const parts = [];
+  const w = (hl.size && hl.size[0]) || 0.5;
+  const h = (hl.size && hl.size[1]) || 0.32;
+  for (const sx of [-1, 1]) {
+    const g = new THREE.PlaneGeometry(w, h);
+    g.translate(sx * hl.x, hl.y, hl.z);
+    parts.push(g);
+  }
+  return mergeGeometries(parts);
+}
+
+function buildHeadlightBeamGeometry(hl, beamCfg) {
+  const { mergeGeometries } = window.BridgeEngine;
+  const len = (beamCfg && beamCfg.length) || 9;
+  const radius = (beamCfg && beamCfg.radius) || 1.7;
+  const parts = [];
+  for (const sx of [-1, 1]) {
+    const g = new THREE.CylinderGeometry(radius, 0.12, len, 8, 1, true);
+    g.rotateX(Math.PI / 2);
+    g.translate(sx * hl.x, hl.y - 0.03, hl.z + len * 0.5);
+    parts.push(g);
+  }
+  return mergeGeometries(parts);
+}
+
+function buildInteriorWindowGeometry(cfg) {
+  const { mergeGeometries } = window.BridgeEngine;
+  const parts = [];
+  const s = cfg.side;
+  for (const sx of [-1, 1]) {
+    const g = new THREE.PlaneGeometry(s.w, s.h);
+    remapPlaneUV(g, 0, 0.5);
+    g.rotateY(sx * Math.PI * 0.5);
+    g.translate(sx * s.x, s.y, s.z);
+    parts.push(g);
+  }
+  if (cfg.front) {
+    const f = cfg.front, g = new THREE.PlaneGeometry(f.w, f.h);
+    remapPlaneUV(g, 0.5, 1);
+    g.rotateX(f.rotX || 0);
+    g.translate(0, f.y, f.z);
+    parts.push(g);
+  }
+  if (cfg.rear) {
+    const r = cfg.rear, g = new THREE.PlaneGeometry(r.w, r.h);
+    remapPlaneUV(g, 0.5, 1);
+    g.rotateX(r.rotX || 0);
+    g.translate(0, r.y, r.z);
+    parts.push(g);
+  }
+  return mergeGeometries(parts);
+}
+
+function createVehicleLighting(bodyGroup, spec, ferrariLampMaterials = null) {
+  const res = getVehicleLightResources();
+  let headlightGroup = null, interiorGroup = null;
+
+  if (spec.hasHeadlights && spec.headlight) {
+    headlightGroup = new THREE.Group();
+    headlightGroup.name = 'Headlights';
+    const glowMesh = new THREE.Mesh(buildHeadlightGlowGeometry(spec.headlight), res.headlightMat);
+    glowMesh.renderOrder = 4;
+    const beamMesh = new THREE.Mesh(buildHeadlightBeamGeometry(spec.headlight, spec.beam), res.beamMat);
+    beamMesh.renderOrder = 3;
+    headlightGroup.add(glowMesh, beamMesh);
+    bodyGroup.add(headlightGroup);
+  }
+
+  if (spec.hasInteriorLight && spec.interiorWindows) {
+    interiorGroup = new THREE.Group();
+    interiorGroup.name = 'InteriorLights';
+    const windowMesh = new THREE.Mesh(buildInteriorWindowGeometry(spec.interiorWindows), res.windowMat);
+    windowMesh.renderOrder = 2;
+    interiorGroup.add(windowMesh);
+    bodyGroup.add(interiorGroup);
+  }
+
+  const setNightLights = (on) => {
+    const active = !!on;
+    if (headlightGroup) headlightGroup.visible = active;
+    if (interiorGroup) interiorGroup.visible = active;
+    if (ferrariLampMaterials) {
+      for (const mat of ferrariLampMaterials) {
+        if (!mat.emissive) continue;
+        mat.emissive.setHex(0xfff4d6);
+        mat.emissiveIntensity = active ? 3.8 : 0;
+      }
+    }
+  };
+  setNightLights(false);
+  return { headlightGroup, interiorGroup, setNightLights };
+}
 
 function createVehicleMesh(type, assets, overrideColor = null) {
   const { createRoundedExtrude } = window.BridgeEngine;
@@ -52,6 +255,7 @@ function createVehicleMesh(type, assets, overrideColor = null) {
   if (type === 'gt_supercar' && assets && assets.ferrari) {
     const car = assets.ferrari.scene.clone(true);
     car.rotation.y = Math.PI; // align Ferrari nose (-Z in glb) to +Z forward
+    const ferrariLampMats = [];
     car.traverse((o) => {
       if (o.isMesh) {
         o.castShadow = true;
@@ -60,6 +264,10 @@ function createVehicleMesh(type, assets, overrideColor = null) {
           o.material = o.material.clone();
           o.material.color.setHex(bodyColor);
           customPaintMat = o.material;
+        } else if (o.material && o.material.name === 'Projector_Glass') {
+          // 每辆法拉利独占一份大灯材质，夜间点亮时不会影响其他车辆
+          o.material = o.material.clone();
+          ferrariLampMats.push(o.material);
         }
       }
       if (o.name === 'wheel_fl' || o.name === 'wheel_fr' || o.name === 'wheel_rl' || o.name === 'wheel_rr') {
@@ -94,10 +302,11 @@ function createVehicleMesh(type, assets, overrideColor = null) {
       bodyGroup.add(fl);
       nitroFlames.push(fl);
     }
+    const lighting = createVehicleLighting(bodyGroup, spec, ferrariLampMats);
     root.traverse((o) => {
       if (o.isMesh) { o.castShadow = !(o.material && o.material.transparent); o.receiveShadow = true; }
     });
-    return { root, bodyGroup, wheels, mainRotor, tailRotor, sirenRed, sirenBlue, nitroFlames, driverHelmet, matPaint: customPaintMat, spec };
+    return { root, bodyGroup, wheels, mainRotor, tailRotor, sirenRed, sirenBlue, nitroFlames, driverHelmet, matPaint: customPaintMat, spec, setNightLights: lighting.setNightLights };
   }
 
   const matPaint = new THREE.MeshPhysicalMaterial({
@@ -180,10 +389,11 @@ function createVehicleMesh(type, assets, overrideColor = null) {
     for (const wz of [1.48, -1.48]) { addWheel(-0.98, 0.42, wz, 0.42, 0.28); addWheel(0.98, 0.42, wz, 0.42, 0.28); }
   }
 
+  const lighting = createVehicleLighting(bodyGroup, spec);
   root.traverse((o) => {
     if (o.isMesh) { o.castShadow = !(o.material && o.material.transparent); o.receiveShadow = true; }
   });
-  return { root, bodyGroup, wheels, mainRotor, tailRotor, sirenRed, sirenBlue, nitroFlames, matPaint: customPaintMat, spec };
+  return { root, bodyGroup, wheels, mainRotor, tailRotor, sirenRed, sirenBlue, nitroFlames, matPaint: customPaintMat, spec, setNightLights: lighting.setNightLights };
 }
 
 function createVehicleManager(scene, assets, worldSurface) {
@@ -196,6 +406,16 @@ function createVehicleManager(scene, assets, worldSurface) {
   const aiTraffic = [];
   const policeUnits = [];
   const rivalRacers = [];
+  let nightMode = false;
+
+  const setNightMode = (on) => {
+    const active = !!on;
+    if (active === nightMode) return;
+    nightMode = active;
+    for (const v of drivableVehicles) {
+      if (v.model && v.model.setNightLights) v.model.setNightLights(active);
+    }
+  };
 
   const spawnVeh = (type, x, z, yaw, labelSuffix = '', colorOverride = null) => {
     const model = createVehicleMesh(type, assets, colorOverride);
@@ -403,6 +623,7 @@ function createVehicleManager(scene, assets, worldSurface) {
   return {
     drivableVehicles, policeUnits, rivalRacers,
     updatePlayerVehicle, updateAIAndPolice, summonVehicleNear,
+    setNightMode, isNightMode: () => nightMode,
     resetRivals() {
       rivalRacers.forEach((rv, idx) => {
         rv.gateIdx = 0; rv.speed = 0;
