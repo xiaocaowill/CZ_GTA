@@ -234,6 +234,7 @@ function buildEnvironment(scene, textures, materials, waterNormalsTex) {
     streetLampMat.emissiveIntensity = on ? 2.6 : 0;
     streetLampMat.color.setHex(on ? 0xfff1c2 : 0x8b95a1);
     materials.facade.emissiveIntensity = on ? 1.9 : 0;
+    towerGlassMat.emissiveIntensity = on ? 2.4 : 0;
   }
   const streetLampMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.44, STREET_LAMP_HEIGHT, 0.44), streetLampMat, streetLampPositions.length);
   const lampDummy = new THREE.Object3D();
@@ -275,7 +276,7 @@ function buildEnvironment(scene, textures, materials, waterNormalsTex) {
   const hRing = new THREE.Mesh(new THREE.RingGeometry(5.5, 6.4, 24), new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide }));
   hRing.rotation.x = -Math.PI / 2; hRing.position.set(-34, LAND_Y + 0.27, -18); envGroup.add(hRing);
 
-  // 6. Instanced Bright Skyscrapers
+  // 6. Dense Instanced Skyscrapers (solid floor frames, gray cores/columns & transparent glass)
   const buildingSpecs = [
     [-260, -840, 38, 95, 38], [-110, -845, 32, 118, 34], [60, -840, 42, 136, 38], [260, -835, 36, 108, 36],
     [420, -840, 44, 152, 42], [580, -830, 38, 125, 38], [710, -845, 34, 92, 34], [860, -840, 40, 114, 38],
@@ -286,19 +287,156 @@ function buildEnvironment(scene, textures, materials, waterNormalsTex) {
     [-125, -125, 42, 44, 36], [125, -125, 42, 48, 36], [-125, 125, 44, 38, 36], [125, 125, 44, 42, 36],
     [-275, -90, 34, 56, 40], [275, -90, 34, 52, 40], [-275, 110, 36, 46, 42], [275, 110, 36, 60, 42],
     [-440, 845, 72, 24, 44], [-280, 845, 64, 22, 44], [320, 845, 68, 28, 44], [520, 845, 76, 32, 44],
-    [-855, -830, 42, 46, 38], [-660, -835, 36, 38, 34], [-855, 835, 44, 50, 40], [-660, 835, 38, 40, 36]
+    [-855, -830, 42, 46, 38], [-660, -835, 36, 38, 34], [-855, 835, 44, 50, 40], [-660, 835, 38, 40, 36],
+    // 补充楼群：在道路、桥梁、任务点、广场与地标之外加密城区（x, z, 宽, 高, 深）
+    [-743, -870, 32, 42, 28], [-701, -876, 32, 54, 28], [98, -878, 28, 80, 26], [229, -876, 38, 170, 34],
+    [273, -874, 34, 130, 30], [618.5, -871, 36, 60, 32], [753, -871, 42, 62, 38], [800.5, -872, 42, 60, 38],
+    [-919, -832, 28, 44, 24], [-696, -826, 26, 40, 24], [-299, -829, 30, 172, 28], [-171.5, -829, 42, 70, 38],
+    [2.5, -828.5, 30, 108, 28], [619, -830.5, 30, 62, 28], [795, -828, 42, 96, 38], [-877, -784, 32, 36, 28],
+    [-785.5, -785, 32, 24, 28], [-740.5, -788.5, 32, 52, 28], [-300, -783, 42, 150, 38], [-130, -789, 38, 124, 34],
+    [-79.5, -786.5, 42, 106, 38], [5.5, -788.5, 42, 112, 38], [52, -782.5, 42, 86, 38], [96, -786, 38, 62, 34],
+    [401.5, -782.5, 42, 88, 38], [667, -786.5, 42, 78, 38], [752, -787.5, 40, 82, 36], [799, -788.5, 38, 178, 34],
+    [-834, -746, 32, 32, 28], [887.5, -740, 42, 68, 38], [-35, -695.5, 42, 126, 38], [95, -696.5, 42, 150, 38],
+    [226, -702, 42, 64, 38], [268, -701, 36, 84, 32], [361, -696, 42, 172, 38], [449, -698.5, 42, 116, 38],
+    [489, -700, 32, 74, 30], [581.5, -700, 42, 138, 38], [620, -700, 28, 62, 26], [709, -694.5, 42, 140, 38],
+    [883.5, -695.5, 42, 132, 38], [-917.5, -654, 32, 20, 28], [-302.5, -651, 28, 118, 26], [-213.5, -653, 34, 60, 30],
+    [-124.5, -653.5, 28, 62, 26], [-39.5, -657, 36, 94, 32], [140.5, -654.5, 42, 104, 38], [356.5, -658, 34, 130, 30],
+    [667.5, -654, 40, 114, 36], [714, -657, 34, 94, 30], [751, -651.5, 28, 68, 26], [-739.5, -612.5, 32, 18, 28],
+    [-305, -610, 34, 162, 30], [-211.5, -612.5, 28, 164, 26], [-127.5, -607.5, 36, 152, 32], [136.5, -612.5, 42, 176, 38],
+    [399.5, -607, 32, 132, 30], [579, -608.5, 38, 84, 34], [664, -612, 42, 60, 38], [707.5, -613.5, 38, 146, 34],
+    [-918, -567, 30, 50, 26], [-829, -563, 32, 18, 28], [-921, -521, 26, 44, 24], [580, -519, 28, 98, 26],
+    [618.5, -524, 36, 114, 32], [883, -522.5, 36, 84, 32], [-743.5, -476, 32, 18, 28], [-608, -479.5, 32, 34, 28],
+    [623.5, -482, 36, 72, 32], [890, -480.5, 36, 52, 32], [-831, -431.5, 32, 20, 28], [-653, -433, 32, 42, 28],
+    [-609.5, -430.5, 32, 48, 28], [662.5, -435.5, 36, 58, 32], [711.5, -435.5, 36, 80, 32], [882.5, -433.5, 36, 102, 32],
+    [-875.5, -390.5, 32, 24, 28], [-697.5, -388, 32, 34, 28], [623.5, -392.5, 36, 48, 32], [710.5, -391.5, 36, 72, 32],
+    [-650.5, -342.5, 32, 20, 28], [707, -347, 36, 50, 32], [753, -348.5, 26, 116, 24], [-740.5, -298.5, 32, 22, 28],
+    [580.5, -302, 28, 100, 26], [667, -299, 36, 42, 32], [712.5, -301.5, 36, 98, 32], [885, -302, 28, 76, 26],
+    [-920, -258.5, 26, 34, 24], [272.5, -211, 28, 58, 24], [714, -213.5, 26, 42, 24], [839.5, -211.5, 30, 120, 28],
+    [-122.5, -172, 34, 34, 28], [270.5, -170.5, 34, 44, 28], [227.5, -129.5, 34, 62, 28], [579, -125, 26, 58, 24],
+    [622, -126, 36, 44, 32], [-215.5, -79.5, 34, 28, 28], [579, -78.5, 26, 66, 24], [623.5, -84, 36, 52, 32],
+    [709, -79.5, 28, 80, 26], [889.5, -83, 36, 82, 32], [-256.5, 9.5, 34, 34, 28], [-210, 4.5, 32, 50, 28],
+    [266.5, 8.5, 34, 24, 28], [-126.5, 47.5, 34, 28, 28], [273.5, 46.5, 34, 48, 28], [-128.5, 92, 22, 44, 20],
+    [-35.5, 139, 22, 24, 20], [-215.5, 184, 34, 28, 28], [-36, 180.5, 34, 38, 28], [94, 178, 34, 32, 28],
+    [-877, 267.5, 32, 20, 28], [-300, 271.5, 28, 62, 24], [-257, 270.5, 30, 54, 26], [-128, 266.5, 28, 40, 24],
+    [50, 272.5, 34, 24, 28], [-915, 315, 32, 18, 28], [-877, 316, 32, 36, 28], [-834, 310.5, 32, 32, 28],
+    [-613, 317.5, 32, 50, 28], [-740, 356.5, 32, 54, 28], [-831, 403, 32, 20, 28], [-743.5, 401, 32, 30, 28],
+    [886.5, 398.5, 36, 84, 32], [-920, 447.5, 26, 32, 24], [-745.5, 450, 32, 20, 28], [-653, 444, 32, 18, 28],
+    [709, 448.5, 36, 74, 32], [843, 450, 36, 42, 32], [884.5, 445.5, 36, 84, 32], [-698.5, 488, 32, 20, 28],
+    [-656.5, 486.5, 32, 20, 28], [667.5, 492.5, 36, 76, 32], [706.5, 492, 34, 52, 30], [843, 491.5, 36, 58, 32],
+    [-875, 536.5, 32, 44, 28], [580, 534, 28, 76, 26], [620.5, 533.5, 36, 70, 32], [706, 534.5, 36, 52, 32],
+    [841, 537.5, 36, 66, 32], [-652, 574, 32, 20, 28], [-613, 581.5, 32, 48, 28], [-519, 578.5, 26, 28, 24],
+    [-476.5, 579.5, 28, 24, 26], [-41.5, 582, 34, 58, 30], [6.5, 581, 30, 22, 28], [228, 579.5, 28, 52, 26],
+    [274, 579, 26, 64, 24], [312, 579, 26, 26, 24], [-916.5, 620.5, 32, 18, 28], [-258, 623.5, 36, 42, 32],
+    [-216, 621.5, 36, 20, 32], [-82, 623.5, 36, 36, 32], [52, 623.5, 36, 66, 32], [222, 625, 36, 80, 32],
+    [448, 625, 36, 68, 32], [581, 625, 36, 50, 32], [618.5, 618, 32, 60, 28], [668.5, 623.5, 36, 46, 32],
+    [843, 626, 36, 94, 32], [-609, 667.5, 32, 34, 28], [-521, 665, 36, 54, 32], [-474, 664, 36, 72, 32],
+    [-349, 668, 36, 58, 32], [-84.5, 664, 36, 70, 32], [50, 664, 36, 20, 32], [134.5, 666, 36, 22, 32],
+    [399, 669.5, 36, 82, 32], [618, 663, 36, 106, 32], [-917, 713, 32, 56, 28], [-523.5, 712, 28, 68, 26],
+    [-393.5, 711.5, 30, 26, 28], [-342.5, 714, 26, 80, 24], [-305.5, 713.5, 26, 78, 24], [-255, 706.5, 36, 22, 32],
+    [-79, 710.5, 34, 70, 30], [-40, 706.5, 36, 78, 32], [273.5, 708.5, 36, 34, 32], [581.5, 713, 28, 60, 26],
+    [839, 707, 36, 58, 32], [887, 751, 36, 72, 32], [-613, 797, 32, 50, 28], [-525, 795, 36, 22, 32],
+    [-388, 795, 36, 50, 32], [-255.5, 800, 36, 30, 32], [-174, 798, 36, 24, 32], [-81.5, 801, 36, 74, 32],
+    [4, 800.5, 36, 30, 32], [227, 801.5, 36, 48, 32], [446.5, 795, 36, 58, 32], [537, 799, 36, 20, 32],
+    [757, 802, 36, 42, 32], [841.5, 797.5, 36, 102, 32], [885.5, 797.5, 36, 38, 32], [-919, 840, 28, 40, 24],
+    [-342.5, 844.5, 36, 24, 32], [-213.5, 846, 36, 32, 32], [-173, 840, 36, 26, 32], [-127, 844.5, 36, 60, 32],
+    [136, 845, 36, 20, 32], [442.5, 846, 36, 58, 32], [662, 840.5, 36, 94, 32], [712, 845.5, 36, 52, 32],
+    [796.5, 843.5, 36, 108, 32], [-650.5, 889.5, 32, 54, 28], [-610, 889, 32, 50, 28], [-520.5, 884, 36, 30, 32],
+    [-394, 888.5, 36, 30, 32], [-344.5, 887, 36, 42, 32], [-258, 886, 28, 26, 26], [-170.5, 885.5, 36, 50, 32],
+    [7.5, 887, 36, 68, 32], [46.5, 889.5, 36, 22, 32], [135, 883.5, 36, 76, 32], [226, 884.5, 36, 48, 32],
+    [311.5, 885, 26, 80, 24], [713, 888.5, 36, 108, 32], [753.5, 885.5, 36, 66, 32], [840, 882, 36, 52, 32]
   ];
-  const bInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), materials.facade, buildingSpecs.length * 2);
-  bInst.castShadow = true; bInst.receiveShadow = true;
-  const dummy = new THREE.Object3D();
-  buildingSpecs.forEach(([bx, bz, bw, bh, bd], idx) => {
-    dummy.position.set(bx, LAND_Y + bh * 0.5, bz); dummy.scale.set(bw, bh, bd); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
-    bInst.setMatrixAt(idx * 2, dummy.matrix);
-    dummy.position.set(bx, LAND_Y + bh + bh * 0.08, bz); dummy.scale.set(bw * 0.65, bh * 0.16, bd * 0.65); dummy.updateMatrix();
-    bInst.setMatrixAt(idx * 2 + 1, dummy.matrix);
+  // 实体建模楼群：淡彩色逐层楼板 + 灰色核心筒/角柱 + 透明玻璃幕墙
+  // 每栋楼一件淡彩：明度接近、色相略有区别（暖米/沙色/雾粉/薰衣草/钢蓝/天青/薄荷/鼠尾草等）
+  const buildingTints = [
+    0xead9c4, 0xecd3cc, 0xe6d0d4, 0xd9d2e9, 0xcfd9ec,
+    0xc9dfee, 0xc6e3e2, 0xc9e5d2, 0xd8e6c9, 0xe6e0cd
+  ];
+  const FLOOR_SPACING = 3.6;
+  const towerFrameMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.16, envMapIntensity: 0.9 });
+  const towerGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xa9d3e8, roughness: 0.06, metalness: 0.42, transparent: true, opacity: 0.32,
+    depthWrite: false, envMapIntensity: 1.35,
+    emissive: 0xffffff, emissiveMap: textures.windowLights, emissiveIntensity: 0
   });
-  bInst.instanceMatrix.needsUpdate = true;
-  envGroup.add(bInst);
+  const EXTERIOR_BAY = 6.0, INTERIOR_GRID = 8.0;
+  const towerFloors = buildingSpecs.map((spec) => Math.max(2, Math.round(spec[3] / FLOOR_SPACING)));
+  // 预计算每栋楼的外立面柱与室内柱位置（相对楼心）
+  const towerColumns = buildingSpecs.map(([, , bw, , bd]) => {
+    const exterior = [], interior = [];
+    const nx = Math.max(0, Math.round(bw / EXTERIOR_BAY) - 1);
+    const nz = Math.max(0, Math.round(bd / EXTERIOR_BAY) - 1);
+    for (let i = 0; i < nx; i++) {
+      const px = -bw * 0.5 + (i + 1) * (bw / (nx + 1));
+      exterior.push([px, bd * 0.5 - 0.19], [px, -(bd * 0.5 - 0.19)]);
+    }
+    for (let j = 0; j < nz; j++) {
+      const pz = -bd * 0.5 + (j + 1) * (bd / (nz + 1));
+      exterior.push([bw * 0.5 - 0.19, pz], [-(bw * 0.5 - 0.19), pz]);
+    }
+    const gx = Math.max(1, Math.round(bw / INTERIOR_GRID));
+    const gz = Math.max(1, Math.round(bd / INTERIOR_GRID));
+    const coreW = Math.max(4, bw * 0.36), coreD = Math.max(4, bd * 0.36);
+    for (let i = 0; i < gx; i++) for (let j = 0; j < gz; j++) {
+      const px = -bw * 0.5 + (i + 0.5) * (bw / gx);
+      const pz = -bd * 0.5 + (j + 0.5) * (bd / gz);
+      if (Math.abs(px) < coreW * 0.5 + 0.7 && Math.abs(pz) < coreD * 0.5 + 0.7) continue;
+      interior.push([px, pz]);
+    }
+    return { exterior, interior };
+  });
+  const exteriorColumnCount = towerColumns.reduce((sum, c) => sum + c.exterior.length, 0);
+  const interiorColumnCount = towerColumns.reduce((sum, c) => sum + c.interior.length, 0);
+  const frameInstanceCount = towerFloors.reduce((sum, n) => sum + n + 7, 0) + exteriorColumnCount + interiorColumnCount;
+  const frameInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), towerFrameMat, frameInstanceCount);
+  const glassInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), towerGlassMat, buildingSpecs.length);
+  frameInst.castShadow = true; frameInst.receiveShadow = true;
+  glassInst.castShadow = false; glassInst.receiveShadow = false;
+  const dummy = new THREE.Object3D();
+  const tintColor = new THREE.Color();
+  const frameGray = new THREE.Color(0x94a0ad);
+  const interiorGray = new THREE.Color(0xa6b0bb);
+  const coreGray = new THREE.Color(0x77828f);
+  let frameIdx = 0;
+  const placeBox = (inst, index, x, y, z, w, h, d) => {
+    dummy.position.set(x, y, z); dummy.scale.set(w, h, d); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+    inst.setMatrixAt(index, dummy.matrix);
+  };
+  const addFrame = (x, y, z, w, h, d, color) => {
+    placeBox(frameInst, frameIdx, x, y, z, w, h, d);
+    frameInst.setColorAt(frameIdx, color);
+    frameIdx++;
+  };
+  buildingSpecs.forEach(([bx, bz, bw, bh, bd], idx) => {
+    const floors = towerFloors[idx], floorH = bh / floors;
+    tintColor.setHex(buildingTints[(idx * 7) % buildingTints.length]);
+    // 整栋透明玻璃幕墙
+    placeBox(glassInst, idx, bx, LAND_Y + bh * 0.5, bz, bw - 0.35, bh, bd - 0.35);
+    // 基座
+    addFrame(bx, LAND_Y + 0.17, bz, bw + 0.45, 0.34, bd + 0.45, coreGray);
+    // 逐层楼板（含顶层）
+    for (let f = 1; f <= floors; f++) addFrame(bx, LAND_Y + f * floorH, bz, bw + 0.26, 0.22, bd + 0.26, tintColor);
+    // 四角结构柱
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      addFrame(bx + sx * (bw * 0.5 - 0.24), LAND_Y + bh * 0.5, bz + sz * (bd * 0.5 - 0.24), 0.56, bh, 0.56, frameGray);
+    }
+    // 中央核心筒
+    addFrame(bx, LAND_Y + bh * 0.5, bz, Math.max(4, bw * 0.36), bh * 0.94, Math.max(4, bd * 0.36), coreGray);
+    // 外立面竖向柱网（略微出挑于玻璃之外）
+    for (const [px, pz] of towerColumns[idx].exterior) {
+      addFrame(bx + px, LAND_Y + bh * 0.5, bz + pz, 0.44, bh, 0.44, frameGray);
+    }
+    // 室内柱网（透过玻璃可见，避开中央核心筒）
+    for (const [px, pz] of towerColumns[idx].interior) {
+      addFrame(bx + px, LAND_Y + bh * 0.5, bz + pz, 0.42, bh, 0.42, interiorGray);
+    }
+    // 顶部收分屋顶
+    const crownH = Math.max(1.6, bh * 0.09);
+    addFrame(bx, LAND_Y + bh + crownH * 0.5, bz, bw * 0.66, crownH, bd * 0.66, tintColor);
+  });
+  frameInst.instanceMatrix.needsUpdate = true;
+  if (frameInst.instanceColor) frameInst.instanceColor.needsUpdate = true;
+  glassInst.instanceMatrix.needsUpdate = true;
+  envGroup.add(frameInst, glassInst);
 
   // Highway Gantries
   const makeGantry = (gx, gz, rotY, line1, line2) => {
